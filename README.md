@@ -10,7 +10,7 @@ This is the **hub repository**. It holds what all services share (agents working
 - `contracts/`: OpenAPI (sync APIs) and AsyncAPI (Kafka events). _(coming)_
 - `compose/`: Docker Compose for the full system. _(coming)_
 - `e2e/`: Playwright end-to-end tests. _(coming)_
-- Reusable CI workflows and the merge gate. _(coming)_
+- `.github/workflows/`: the reusable CI workflows every repository calls ([docs/ci.md](docs/ci.md)). The merge gate is _(coming)_.
 
 ## Repositories
 
@@ -35,9 +35,10 @@ This is the **hub repository**. It holds what all services share (agents working
 6. [Build, release and deployment](docs/deployment.md)
 7. [Engineering guidelines](docs/engineering-guidelines.md): branches, pull requests, tests, code quality, CI checks
 8. [Conventions](docs/conventions.md): names, code layout, API rules, Angular patterns
-9. [Merge gate](docs/merge-gate.md): who approves a PR, what merges automatically, what needs the owner
-10. [Decision records](docs/decisions/README.md)
-11. [The AI team and its skills](agents/README.md)
+9. [Continuous integration](docs/ci.md): the checks every PR runs and how a repository adopts them
+10. [Merge gate](docs/merge-gate.md): who approves a PR, what merges automatically, what needs the owner
+11. [Decision records](docs/decisions/README.md)
+12. [The AI team and its skills](agents/README.md)
 
 ## License
 

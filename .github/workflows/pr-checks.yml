@@ -1,0 +1,117 @@
+# Reusable: checks every pull request in every Pixora repository runs before review.
+#   - title: a Conventional Commit with the issue key (engineering-guidelines.md section 2)
+#   - size: lines changed (section 3): <= 400 normal, 401-800 labelled size/L, > 800 fails
+#   - dependencies: no newly added dependency with a known high or critical vulnerability
+# Called from each repository's CI workflow; the caller grants the permissions listed per job.
+name: pr-checks
+
+on:
+  workflow_call:
+    inputs:
+      normal-lines:
+        description: Largest size that is a normal PR.
+        type: number
+        default: 400
+      max-lines:
+        description: Largest size allowed at all; above it the PR must be split.
+        type: number
+        default: 800
+
+permissions: {}
+
+jobs:
+  title:
+    name: pr-title
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Conventional Commit with the issue key
+        env:
+          # Untrusted text: passed through the environment, never pasted into the script.
+          TITLE: ${{ github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          types='feat|fix|refactor|test|docs|build|ci|chore'
+          if [[ "$AUTHOR" == "dependabot[bot]" ]]; then
+            # Dependabot titles have no issue key: "build(deps): bump x from 1 to 2".
+            pattern="^($types)(\([a-z0-9][a-z0-9-]*\))?!?: .+$"
+          else
+            pattern="^($types)(\([a-z0-9][a-z0-9-]*\))?!?: [^ ].*[^ ] \([A-Z][A-Z0-9]+-[0-9]+\)$"
+          fi
+          if [[ "$TITLE" =~ $pattern ]]; then
+            echo "PR title OK: $TITLE"
+          else
+            echo "::error::The PR title must be a Conventional Commit ending with the issue key, for example 'feat(auth): add the sign-up page (PIX-12)'. Types: ${types//|/, }. Got: '$TITLE'. See docs/engineering-guidelines.md section 2 in the hub."
+            exit 1
+          fi
+
+  size:
+    name: pr-size
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write # add or remove the size/L label
+      issues: write # create the label the first time
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Count changed lines
+        id: count
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Lines added + deleted, tests included. Not counted: binary files, lockfiles, snapshots,
+          # and files the repository marks as generated in .gitattributes (linguist-generated).
+          total=0
+          while IFS=$'\t' read -r added deleted path; do
+            [[ "$added" == "-" ]] && continue
+            case "$path" in
+              package-lock.json|*/package-lock.json|pnpm-lock.yaml|yarn.lock|*.snap|*/__snapshots__/*) continue ;;
+            esac
+            generated=$(git check-attr linguist-generated -- "$path" | awk -F': ' '{print $3}')
+            [[ "$generated" == "set" || "$generated" == "true" ]] && continue
+            total=$((total + added + deleted))
+          done < <(git diff --numstat "$BASE...$HEAD")
+          echo "lines=$total" >> "$GITHUB_OUTPUT"
+          echo "### PR size: $total changed lines" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply the size rule
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINES: ${{ steps.count.outputs.lines }}
+          NORMAL: ${{ inputs.normal-lines }}
+          MAX: ${{ inputs.max-lines }}
+          PR: ${{ github.event.pull_request.number }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          if (( LINES > MAX )); then
+            echo "::error::$LINES changed lines: over the $MAX-line limit. Split this PR into vertical slices (docs/engineering-guidelines.md section 3 in the hub)."
+            exit 1
+          fi
+          # A pull request from a fork gets a read-only token; it can't be labelled.
+          [[ "$SAME_REPO" == "true" ]] || exit 0
+          if (( LINES > NORMAL )); then
+            gh label create "size/L" --repo "$GITHUB_REPOSITORY" --color FBCA04 \
+              --description "401-800 changed lines: never merges automatically" --force
+            gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label "size/L"
+            echo "::notice::$LINES changed lines: labelled size/L. This PR needs the owner's approval to merge."
+          else
+            gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label "size/L" 2>/dev/null || true
+          fi
+
+  dependencies:
+    name: dependency-review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: high

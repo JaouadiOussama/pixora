@@ -1,0 +1,64 @@
+# Reusable: builds and tests a Pixora Spring Boot repository (a service or the gateway).
+#   ./mvnw verify runs everything the repository binds to the build: formatting check (Spotless),
+#   Error Prone + NullAway, unit, slice, integration (Testcontainers), contract and ArchUnit tests,
+#   and the JaCoCo coverage report. Then SonarQube Cloud checks the quality gate on new code.
+# The repository's pom.xml holds sonar.organization and sonar.projectKey.
+name: java-ci
+
+on:
+  workflow_call:
+    inputs:
+      java-version:
+        description: Java version (ADR-0005).
+        type: string
+        default: "25"
+    secrets:
+      SONAR_TOKEN:
+        description: SonarQube Cloud token. Without it the Sonar step is skipped.
+        required: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      # Only whether the token exists; the token itself is given to the Sonar step alone.
+      HAS_SONAR: ${{ secrets.SONAR_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Sonar uses the history to tell new code from old code
+          persist-credentials: false
+
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java-version }}
+          cache: maven
+
+      - name: Build and test
+        run: ./mvnw --batch-mode --no-transfer-progress verify
+
+      - name: Keep the test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports
+          path: |
+            **/target/surefire-reports/
+            **/target/failsafe-reports/
+          retention-days: 7
+
+      - name: Quality gate (SonarQube Cloud)
+        if: env.HAS_SONAR == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: >-
+          ./mvnw --batch-mode --no-transfer-progress sonar:sonar
+          -Dsonar.host.url=https://sonarcloud.io
+          -Dsonar.qualitygate.wait=true

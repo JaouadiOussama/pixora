@@ -198,7 +198,7 @@ Also on, outside the PR checks:
 - **Secret scanning with push protection:** a push containing a credential is refused.
 - **Dependabot:** version updates and security alerts. Each update is its own small PR and goes through the same checks.
 
-These checks live in reusable workflows in this hub, so all eight repos run the same rules.
+These checks live in reusable workflows in this hub, so all eight repos run the same rules. Which workflow runs which check, how a new repository adopts them, and the supply-chain rules for the workflows themselves: [ci.md](ci.md).
 
 ## 7. Definition of done
 

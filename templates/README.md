@@ -1,12 +1,15 @@
 # Templates
 
-Starting files for new Pixora repositories. Each one is copied in the repository's first PR (its scaffold sub-issue), filled in, and then belongs to that repository.
+Starting files for new Pixora repositories ([docs/ci.md](../docs/ci.md) section 3 lists the setup steps). Each one is copied in the repository's first PR (its scaffold sub-issue), filled in, and then belongs to that repository.
 
-| Template                               | For                                                                                     | Becomes                      |
-| -------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------- |
-| [CLAUDE.service.md](CLAUDE.service.md) | pixora-user-service, -post-service, -feed-service, -engagement-service, -search-service | `CLAUDE.md` at the repo root |
-| [CLAUDE.gateway.md](CLAUDE.gateway.md) | pixora-gateway                                                                          | `CLAUDE.md` at the repo root |
-| [CLAUDE.web.md](CLAUDE.web.md)         | pixora-web                                                                              | `CLAUDE.md` at the repo root |
+| Template                                       | For                                                                                     | Becomes                                           |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| [CLAUDE.service.md](CLAUDE.service.md)         | pixora-user-service, -post-service, -feed-service, -engagement-service, -search-service | `CLAUDE.md` at the repo root                      |
+| [CLAUDE.gateway.md](CLAUDE.gateway.md)         | pixora-gateway                                                                          | `CLAUDE.md` at the repo root                      |
+| [CLAUDE.web.md](CLAUDE.web.md)                 | pixora-web                                                                              | `CLAUDE.md` at the repo root                      |
+| [workflows/ci-java.yml](workflows/ci-java.yml) | the services and pixora-gateway                                                         | `.github/workflows/ci.yml`                        |
+| [workflows/ci-web.yml](workflows/ci-web.yml)   | pixora-web                                                                              | `.github/workflows/ci.yml`                        |
+| [web.gitattributes](web.gitattributes)         | pixora-web                                                                              | `.gitattributes` (marks the generated API client) |
 
 ## Why a repository's CLAUDE.md looks like this
 

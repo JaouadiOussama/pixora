@@ -1,4 +1,5 @@
-# Checks the hub's Markdown: formatting, links (files and anchors) and Mermaid diagrams.
+# Checks the hub: Markdown formatting, links (files and anchors), Mermaid diagrams and the
+# GitHub workflows (actionlint).
 # The same checks run locally with `npm run check`.
 name: docs
 
@@ -41,3 +42,6 @@ jobs:
 
       - name: Diagrams
         run: npm run lint:diagrams
+
+      - name: Workflows
+        run: npm run lint:workflows

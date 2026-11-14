@@ -4,7 +4,8 @@ This repository holds what every Pixora repository shares, and no application co
 
 - `docs/`: the architecture, the workflows, the engineering guidelines, the conventions and the decision records (ADRs).
 - `agents/`: the AI team: each agent's role, the skills they follow and the context they all share. This text is loaded into Multica, so it is the team's behaviour.
-- `templates/`: the starting `CLAUDE.md` for each kind of repository.
+- `templates/`: the starting files for each kind of repository (`CLAUDE.md`, the CI workflow).
+- `.github/workflows/`: the reusable CI workflows every repository calls ([docs/ci.md](docs/ci.md)). A change here changes every repository's CI at once.
 
 Start from `README.md`.
 
@@ -17,13 +18,14 @@ Start from `README.md`.
 
 Node 26 (`.nvmrc`) and Docker. Run `npm ci` once, then:
 
-| What                                          | Command                 |
-| --------------------------------------------- | ----------------------- |
-| Format everything                             | `npm run format`        |
-| Everything CI runs                            | `npm run check`         |
-| Formatting only                               | `npm run format:check`  |
-| Links and anchors in all Markdown (offline)   | `npm run lint:links`    |
-| Every Mermaid diagram renders (Chrome needed) | `npm run lint:diagrams` |
+| What                                          | Command                  |
+| --------------------------------------------- | ------------------------ |
+| Format everything                             | `npm run format`         |
+| Everything CI runs                            | `npm run check`          |
+| Formatting only                               | `npm run format:check`   |
+| Links and anchors in all Markdown (offline)   | `npm run lint:links`     |
+| Every Mermaid diagram renders (Chrome needed) | `npm run lint:diagrams`  |
+| Lint the GitHub workflows (actionlint)        | `npm run lint:workflows` |
 
 ## Rules
 

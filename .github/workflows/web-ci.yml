@@ -1,0 +1,58 @@
+# Reusable: builds and tests pixora-web (Angular).
+#   Formatting, lint, unit and component tests with coverage, and the production build, then
+#   SonarQube Cloud checks the quality gate on new code. The script names are the ones the
+#   CLAUDE.md template requires in package.json; sonar-project.properties holds the project key.
+name: web-ci
+
+on:
+  workflow_call:
+    secrets:
+      SONAR_TOKEN:
+        description: SonarQube Cloud token. Without it the Sonar step is skipped.
+        required: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # Only whether the token exists; the token itself is given to the Sonar step alone.
+      HAS_SONAR: ${{ secrets.SONAR_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Sonar uses the history to tell new code from old code
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Formatting
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests with coverage
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Quality gate (SonarQube Cloud)
+        if: env.HAS_SONAR == 'true'
+        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+        with:
+          args: -Dsonar.qualitygate.wait=true

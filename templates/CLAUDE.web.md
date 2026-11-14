@@ -22,6 +22,7 @@ The rules for all Pixora repositories live in the hub (https://github.com/Jaouad
 | ----------------------------- | --------------------------------------------- |
 | Install                       | `npm ci`                                      |
 | Format                        | `npm run format`                              |
+| Formatting check (CI)         | `npm run format:check`                        |
 | Lint                          | `npm run lint`                                |
 | Tests (Vitest, with coverage) | `npm test`                                    |
 | Production build              | `npm run build`                               |
