@@ -5,7 +5,7 @@ This repository holds what every Pixora repository shares, and no application co
 - `docs/`: the architecture, the workflows, the engineering guidelines, the conventions and the decision records (ADRs).
 - `agents/`: the AI team: each agent's role, the skills they follow and the context they all share. This text is loaded into Multica, so it is the team's behaviour.
 - `templates/`: the starting files for each kind of repository (`CLAUDE.md`, the CI workflow).
-- `tools/`: small commands the agents use, such as `pixora-review` (how review agents post their verdict).
+- `tools/`: small commands the agents use, such as `pixora-review` (how review agents post their verdict) and `multica-sync` (loads `agents/` into Multica).
 - `.github/workflows/`: the reusable CI workflows every repository calls ([docs/ci.md](docs/ci.md)). A change here changes every repository's CI at once.
 
 Start from `README.md`.
@@ -19,22 +19,23 @@ Start from `README.md`.
 
 Node 26 (`.nvmrc`) and Docker. Run `npm ci` once, then:
 
-| What                                          | Command                  |
-| --------------------------------------------- | ------------------------ |
-| Format everything                             | `npm run format`         |
-| Everything CI runs                            | `npm run check`          |
-| Formatting only                               | `npm run format:check`   |
-| Links and anchors in all Markdown (offline)   | `npm run lint:links`     |
-| Every Mermaid diagram renders (Chrome needed) | `npm run lint:diagrams`  |
-| Lint the GitHub workflows (actionlint)        | `npm run lint:workflows` |
-| Test the team's tools in `tools/`             | `npm run test:tools`     |
+| What                                          | Command                                                   |
+| --------------------------------------------- | --------------------------------------------------------- |
+| Format everything                             | `npm run format`                                          |
+| Everything CI runs                            | `npm run check`                                           |
+| Formatting only                               | `npm run format:check`                                    |
+| Links and anchors in all Markdown (offline)   | `npm run lint:links`                                      |
+| Every Mermaid diagram renders (Chrome needed) | `npm run lint:diagrams`                                   |
+| Lint the GitHub workflows (actionlint)        | `npm run lint:workflows`                                  |
+| Test the team's tools in `tools/`             | `npm run test:tools`                                      |
+| Load `agents/` into Multica (after a merge)   | `node tools/multica-sync/multica-sync.mjs --runtime <id>` |
 
 ## Rules
 
 1. **Docs describe the system as it is.** A decision, its doc and its diagram change in the same PR. Every link you add must resolve and every Mermaid diagram must render.
 2. **One rule lives in one place.** The docs come first, then the skills, then the roles; link to the source instead of copying it, so two texts can't drift apart.
 3. **Changes here wait for the owner.** `docs/`, `agents/`, `templates/` and this file are owner-tier paths at the merge gate ([merge-gate.md](docs/merge-gate.md)). Say in the PR body what changes for the team.
-4. **Multica doesn't read this repository.** After a change to `agents/roles/` or `agents/workspace-context.md` is merged, the same text must be loaded into Multica; list that step in the PR body.
+4. **Multica doesn't read this repository.** After a change to `agents/roles/` or `agents/workspace-context.md` is merged, load it into Multica with `tools/multica-sync`; list that step in the PR body.
 5. **The PR that adds a folder or a tool adds its commands here** (for example `contracts/` with Spectral, `compose/`, `e2e/` with Playwright, `.github/` workflows), so this file always matches the repository.
 
 ## Lessons

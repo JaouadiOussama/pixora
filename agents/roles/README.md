@@ -33,9 +33,9 @@ Each file has a header between `---` lines and the instructions below it.
 | `skills`                    | Skills bound to the agent (imported from `../skills/`)                                                                                       |
 | everything after the header | Instructions                                                                                                                                 |
 
-The [workspace context](../workspace-context.md) is loaded once for the whole workspace (`multica workspace update --context-stdin < agents/workspace-context.md`). Multica gives it to every agent on every run, so rules shared by all agents live there instead of being copied into eleven files. When an agent is created, put its mention link in the workspace context's team table.
+The [workspace context](../workspace-context.md) is loaded once for the whole workspace (by `tools/multica-sync`, which also fills in the mention links). Multica gives it to every agent on every run, so rules shared by all agents live there instead of being copied into eleven files. When an agent is created, put its mention link in the workspace context's team table.
 
-Changes apply from the next run. The flow for a change is: a PR to this folder (it touches `agents/**`, so it always waits for the owner at the merge gate), then the same text pasted into Multica.
+Changes apply from the next run. The flow for a change is: a PR to this folder (it touches `agents/**`, so it always waits for the owner at the merge gate), then [`tools/multica-sync`](../../tools/multica-sync/README.md), which loads the roles, the skills and the workspace context into Multica in one run.
 
 **No squad for now.** Multica's squads suit work whose owner isn't known when the issue is created; here every story goes to the Tech Lead, who assigns each sub-issue directly. A squad can be added later without changing these files.
 
