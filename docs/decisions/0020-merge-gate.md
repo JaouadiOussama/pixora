@@ -1,6 +1,6 @@
 # 0020. Merge gate: GitHub-enforced, App-based reviews, owner approval for risky PRs
 
-- Status: Accepted
+- Status: Accepted; decisions 3 and 6 and the owner tier superseded by [0021](0021-agents-merge-without-the-owner.md)
 - Date: 2026-11-07
 
 ## Context

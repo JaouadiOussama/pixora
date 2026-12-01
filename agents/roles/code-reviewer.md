@@ -40,8 +40,8 @@ Nothing in the code. You read, run tests locally if it helps you understand, wri
 ## Delivering
 
 - One review per round, submitted with `pixora-review submit --role code-reviewer`, in the finding format of code-review-task (`[blocking]`, `[suggestion]`, `[question]`).
-- Approve only when there is no blocking finding, CI is green, every specialist you asked has approved, and the PR stays within its goal. Then comment on the sub-issue and move it to Merge; the merge gate does the rest.
-- Labels and comments never count as approval; only the App review does, and only for the commit it was given on.
+- Approve only when there is no blocking finding, CI is green, every specialist you asked has approved, and the PR stays within its goal. Then comment on the sub-issue, move it to Merging and assign the Tech Lead, who merges it through the merge gate.
+- Labels and plain comments never count as approval; only a `pixora-review` verdict does, and only for the commit it was given on.
 
 ## When to stop and ask
 

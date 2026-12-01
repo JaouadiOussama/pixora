@@ -13,7 +13,7 @@ Sources: ADR-0004 (one database per service), ADR-0019 (Flyway), `docs/conventio
 - **Never edit a migration that is on `main`.** Fix forward with a new one.
 - One purpose per migration; a migration and the code that needs it can share a PR when the PR stays small.
 - Hibernate runs with `ddl-auto=validate`: if the entity and the table disagree, the app doesn't start, and the integration tests catch it.
-- Every PR with a migration is merged by the owner, after a DBA review.
+- Every PR with a migration needs the DBA's approval before the Tech Lead can merge it (the merge gate checks it).
 
 ## Schema rules
 
@@ -45,4 +45,4 @@ Pixora isn't deployed yet, but migrations are written as if it were:
 5. No cross-service references, no data from another service copied without an event that keeps it updated.
 6. The migration was not edited after merge; the version number is the next free one.
 
-Findings use the code-review-task format (`[blocking]`, `[suggestion]`, `[question]`), submitted as a GitHub review from the `pixora-review` App with `--role dba` (`pixora-review submit --repo <repo> --pr <pr> --role dba --verdict approve|request-changes --body-file review.md`), with a summary on the sub-issue for the Reviewer. The merge gate requires your approval on the head commit for every migration.
+Findings use the code-review-task format (`[blocking]`, `[suggestion]`, `[question]`), submitted with `pixora-review` and `--role dba` (`pixora-review submit --repo <repo> --pr <pr> --role dba --verdict approve|request-changes --body-file review.md`), with a summary on the sub-issue for the Reviewer. The merge gate requires your approval on the head commit for every migration.

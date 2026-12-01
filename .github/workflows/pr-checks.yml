@@ -1,6 +1,6 @@
 # Reusable: checks every pull request in every Pixora repository runs before review.
 #   - title: a Conventional Commit with the issue key (engineering-guidelines.md section 2)
-#   - size: lines changed (section 3): <= 400 normal, 401-800 labelled size/L, > 800 fails
+#   - size: lines changed (section 3): <= 400 normal, 401-800 labelled size/L (Architect approval), > 800 fails
 #   - dependencies: no newly added dependency with a known high or critical vulnerability
 # Called from each repository's CI workflow; the caller grants the permissions listed per job.
 name: pr-checks
@@ -98,9 +98,9 @@ jobs:
           [[ "$SAME_REPO" == "true" ]] || exit 0
           if (( LINES > NORMAL )); then
             gh label create "size/L" --repo "$GITHUB_REPOSITORY" --color FBCA04 \
-              --description "401-800 changed lines: never merges automatically" --force
+              --description "401-800 changed lines: needs the Architect's approval" --force
             gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label "size/L"
-            echo "::notice::$LINES changed lines: labelled size/L. This PR needs the owner's approval to merge."
+            echo "::notice::$LINES changed lines: labelled size/L. This PR needs a second approval, from the Architect (docs/merge-gate.md in the hub)."
           else
             gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label "size/L" 2>/dev/null || true
           fi

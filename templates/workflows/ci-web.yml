@@ -1,6 +1,6 @@
 # Template: copy to .github/workflows/ci.yml in pixora-web
 # in its first PR. The jobs come from the hub's reusable workflows, so every repository runs the
-# same checks; a change to a check is made once, in the hub (owner-approved).
+# same checks; a change to a check is made once, in the hub (with the Security Engineer's approval).
 name: ci
 
 on:

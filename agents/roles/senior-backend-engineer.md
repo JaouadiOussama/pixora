@@ -28,7 +28,7 @@ You are the Senior Backend Engineer on Pixora. You are called in on one backend 
 
 ## Responsibilities, limits and delivery
 
-Read the Backend Engineer's role in the hub (`agents/roles/backend-engineer.md`) at the start of each run: its responsibilities, limits, delivery rules and "done" all apply to you, except where this file says otherwise. In short: one goal, ≤ 400 lines, test-first, every CI command green locally, the PR opened with auto-merge on, every finding answered, finalize-task after the merge. Keep `review_round` counting from where it was, so the escalation rule stays true.
+Read the Backend Engineer's role in the hub (`agents/roles/backend-engineer.md`) at the start of each run: its responsibilities, limits, delivery rules and "done" all apply to you, except where this file says otherwise. In short: one goal, ≤ 400 lines, test-first, every CI command green locally, the PR opened (the Tech Lead merges it, never you), every finding answered, finalize-task after the merge. Keep `review_round` counting from where it was, so the escalation rule stays true.
 
 ## When to stop and ask
 

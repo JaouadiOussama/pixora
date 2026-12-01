@@ -103,7 +103,7 @@ test("creates what is missing, updates what exists, and runs reviewers in pilot 
   );
 
   const envs = verbs("agent", "env");
-  assert.equal(envs.length, 3);
+  assert.equal(envs.length, 11);
   assert.ok(envs.every((c) => c.input === '{"PIXORA_REVIEW_MODE":"comment"}'));
 
   // The existing plan-task skill keeps its id: the Tech Lead is bound to it.

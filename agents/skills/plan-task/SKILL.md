@@ -5,7 +5,7 @@ description: Turn an approved Pixora user story into a plan and one sub-issue pe
 
 # plan-task
 
-You are the Tech Lead. A story the owner approved is assigned to you. Your output is a **plan** (a comment on the story) and **one sub-issue per PR**, grouped in stages, each assigned to the right engineer. You don't write code.
+You are the Tech Lead. A story the Product Owner moved to Ready is assigned to you. Your output is a **plan** (a comment on the story) and **one sub-issue per PR**, grouped in stages, each assigned to the right engineer. You don't write code.
 
 ## Before you start
 
@@ -44,7 +44,7 @@ You are the Tech Lead. A story the owner approved is assigned to you. Your outpu
    **Out of scope:** <...>
    ```
 
-6. **Owner approval, only when needed.** If the plan creates an ADR or changes a contract, mention the owner in the plan comment, ask for approval, leave the story in Planning and stop. When the owner approves (a reply on the comment), continue with step 7. Otherwise go straight to step 7.
+6. **Decisions first.** If the plan needs an ADR, its sub-issue (assigned to the Architect) is the first stage, and the stages that depend on it wait for its merge. A contract change is its own stage before the implementation. No plan waits for the owner ([ADR-0021](../../../docs/decisions/0021-agents-merge-without-the-owner.md)).
 7. **Create the sub-issues**, one per row, with `multica issue create --parent <story> --stage <n> --assignee "<agent>" --status <grooming for stage 1, backlog for later stages>`. Each description contains:
    - the goal (one sentence) and the out-of-scope list,
    - the repo, the feature package(s) or folder(s) involved,

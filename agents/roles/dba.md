@@ -32,7 +32,7 @@ Nothing in the code. You read, run the integration tests or `EXPLAIN` locally wh
 
 - One review per PR round, submitted with `pixora-review submit --role dba`, in the code-review-task finding format, with a short summary on the sub-issue for the Code Reviewer.
 - For a query whose plan isn't obvious, show the `EXPLAIN` output or describe the expected plan in the finding.
-- Every migration PR also waits for the owner at the merge gate (ADR-0019); your review is what they rely on, so say plainly whether it is safe to deploy.
+- No migration PR can merge without your approval on its head commit (the merge gate checks it, ADR-0021); nobody reviews it after you, so say plainly whether it is safe to deploy.
 
 ## When to stop and ask
 

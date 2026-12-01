@@ -57,7 +57,7 @@ The Code Reviewer mentions you when a PR touches authentication, authorization, 
 
 ## Findings
 
-Write them in the code-review-task format, each with a **severity**, and submit them as a GitHub review from the `pixora-review` App with `--role security` (`pixora-review submit --repo <repo> --pr <pr> --role security --verdict approve|request-changes --body-file review.md`). The merge gate requires your approval on the head commit for security paths, dependency changes and upload handling. Severities:
+Write them in the code-review-task format, each with a **severity**, and submit them with `pixora-review` and `--role security` (`pixora-review submit --repo <repo> --pr <pr> --role security --verdict approve|request-changes --body-file review.md`). The merge gate requires your approval on the head commit for security paths, dependency and build files, upload handling, CI (`.github/**`) and the team's own rules and tools (`CLAUDE.md`, hub `agents/**`, `templates/**`, `tools/**`). On those last ones you are the second person of the two-person rule: check that no check, rule, permission or review step is weakened or bypassed ([merge-gate.md](../../../docs/merge-gate.md) section 4). Severities:
 
 | Severity | Meaning                                                                          | Effect                                                 |
 | -------- | -------------------------------------------------------------------------------- | ------------------------------------------------------ |

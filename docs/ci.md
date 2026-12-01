@@ -4,7 +4,7 @@ What runs on every pull request and every push to `main`, in every Pixora reposi
 
 ## 1. One set of checks, kept in the hub
 
-The checks are **reusable workflows** in this hub's `.github/workflows/`. Each repository has one small `ci.yml`, copied from `templates/workflows/`, that calls them. A check changes once, here, through an owner-approved PR, and every repository runs the new version on its next run.
+The checks are **reusable workflows** in this hub's `.github/workflows/`. Each repository has one small `ci.yml`, copied from `templates/workflows/`, that calls them. A check changes once, here, through a PR the Security Engineer also approves, and every repository runs the new version on its next run.
 
 | Reusable workflow | Jobs                                       | What it checks                                                                                                                                                                                                        | Used by                      |
 | ----------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
@@ -39,7 +39,7 @@ In the repository's first PR (its scaffold sub-issue):
 2. pixora-web only: copy `templates/web.gitattributes` to `.gitattributes`, so the generated API client is collapsed in diffs and not counted in the PR size.
 3. Copy and fill in the `CLAUDE.md` template.
 
-Then the owner, in the repository's settings (agents can't change settings):
+Then, in the repository's settings (agents can't change settings; done at setup):
 
 1. **Code security:** turn on CodeQL default setup, secret scanning with push protection, Dependabot alerts and security updates.
 2. **SonarQube Cloud:** import the repository at sonarcloud.io, turn off its "automatic analysis" (CI analysis is used, so coverage is included), and add the token as the repository secret `SONAR_TOKEN`. Until the secret exists, the Sonar step is skipped.
@@ -55,4 +55,4 @@ The CI runs with access to the repository, so what it runs is pinned and kept to
 - **Least privilege:** every workflow starts from `permissions: {}` and each job asks only for what it uses (for example, only `pr-size` can label a PR, only `image` can write packages). Checkouts don't keep the token (`persist-credentials: false`).
 - **Untrusted input is never pasted into a script:** the PR title and similar fields reach scripts through environment variables, which closes the script-injection hole.
 - **Secrets reach only the step that needs them:** the Sonar token is given to the Sonar step alone.
-- **Repositories call the hub's workflows at `@main`**, not at a pinned SHA. The hub's workflows are this project's own code, changed only through owner-approved PRs that run actionlint, and every repository should apply a rule change at the same time. The trade-off: a broken hub workflow breaks every repository's CI at once, so hub workflow changes are reviewed with that in mind.
+- **Repositories call the hub's workflows at `@main`**, not at a pinned SHA. The hub's workflows are this project's own code, changed only through PRs the Security Engineer also approves, which run actionlint, and every repository should apply a rule change at the same time. The trade-off: a broken hub workflow breaks every repository's CI at once, so hub workflow changes are reviewed with that in mind.

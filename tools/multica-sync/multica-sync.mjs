@@ -9,8 +9,8 @@
 // It drives the `multica` CLI (logged in as the owner), so it needs no token of its own.
 // Run it from the hub root after a change to agents/ is merged:
 //   node tools/multica-sync/multica-sync.mjs --runtime <runtime-id> [--reviewer-runtime <id>] [--dry-run]
-// Without --reviewer-runtime the reviewers run on the main runtime in pilot mode: their
-// pixora-review verdicts are PR comments (PIXORA_REVIEW_MODE=comment), never approvals.
+// Without --reviewer-runtime the reviewers run on the main runtime and post their pixora-review
+// verdicts as marked PR comments (PIXORA_REVIEW_MODE=comment), which the merge gate reads.
 
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
@@ -252,15 +252,15 @@ export function sync(opts, { run = cliRunner(), log = console.log } = {}) {
     act(`bind ${role.name} to ${role.skills.join(", ")}`, () =>
       run(["agent", "skills", "set", id, "--skill-ids", ids.join(",")]),
     );
-    if (role.runtime === "multica-reviewer") {
-      const mode = pilot ? "comment" : "app";
-      act(`set PIXORA_REVIEW_MODE=${mode} for ${role.name}`, () =>
-        run(
-          ["agent", "env", "set", id, "--custom-env-stdin"],
-          JSON.stringify({ PIXORA_REVIEW_MODE: mode }),
-        ),
-      );
-    }
+    // Every agent gets the same mode: the Architect approves too (contracts, large PRs), and in
+    // app mode an agent without the App key simply can't approve.
+    const mode = pilot ? "comment" : "app";
+    act(`set PIXORA_REVIEW_MODE=${mode} for ${role.name}`, () =>
+      run(
+        ["agent", "env", "set", id, "--custom-env-stdin"],
+        JSON.stringify({ PIXORA_REVIEW_MODE: mode }),
+      ),
+    );
     mentions[role.name] = `[@${role.name}](mention://agent/${id})`;
   }
 
