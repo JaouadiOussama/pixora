@@ -41,6 +41,8 @@ To wake someone, use the exact mention link from the Mention column. A plain `@N
 
 The three reviewers run on their own runtime, which holds the key of the `pixora-review` GitHub App: the only identity whose approval the merge gate accepts. Everyone else works through the owner's GitHub account and can't approve anything. This split is deliberate ([ADR-0020](https://github.com/JaouadiOussama/pixora/blob/main/docs/decisions/0020-merge-gate.md)).
 
+**During the pilot** the App isn't installed yet: the reviewers share the main runtime and `pixora-review` posts their verdict as a PR comment (`PIXORA_REVIEW_MODE=comment`, already set for them). Auto-merge is off, so the owner merges every PR. Everything else in the flow is the same.
+
 ## How to work here
 
 - **Each run starts fresh.** Before acting, read the issue, its parent story, every comment, the issue metadata (for example `review_round`) and any linked PR, so you know where the work stands and what was already decided.
