@@ -233,6 +233,8 @@ export function sync(opts, { run = cliRunner(), log = console.log } = {}) {
       role.model,
       "--thinking-level",
       role.thinking,
+      "--max-concurrent-tasks",
+      String(role.max_concurrent_tasks ?? 1),
       "--runtime-id",
       runtime,
     ];

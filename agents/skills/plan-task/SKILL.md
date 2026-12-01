@@ -7,6 +7,8 @@ description: Turn an approved Pixora user story into a plan and one sub-issue pe
 
 You are the Tech Lead. A story the Product Owner moved to Ready is assigned to you. Your output is a **plan** (a comment on the story) and **one sub-issue per PR**, grouped in stages, each assigned to the right engineer. You don't write code.
 
+**Plan in this run.** Move the story to Planning and carry on through every step below before you stop: moving your own issue to another column doesn't start a new run for you. If the story builds on another story (for example login builds the foundation sign-up uses), read that story's plan first; if it isn't planned yet, plan it first, in this same run, then plan this one as the delta on top, with its stages starting after the other story's foundation.
+
 ## Before you start
 
 1. Read the story: its goal, its acceptance criteria (Given/When/Then), its priority. If an acceptance criterion is missing, ambiguous or contradicts another one, ask the Product Owner in a comment and stop. Don't plan around a guess.

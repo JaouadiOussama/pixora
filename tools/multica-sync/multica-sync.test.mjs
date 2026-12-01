@@ -106,6 +106,14 @@ test("creates what is missing, updates what exists, and runs reviewers in pilot 
   assert.equal(envs.length, 11);
   assert.ok(envs.every((c) => c.input === '{"PIXORA_REVIEW_MODE":"comment"}'));
 
+  // One run at a time per agent unless a role says otherwise (workspace context: runs are queued).
+  const concurrency = calls
+    .filter(
+      (c) => c.args[0] === "agent" && ["create", "update"].includes(c.args[1]),
+    )
+    .map((c) => c.args[c.args.indexOf("--max-concurrent-tasks") + 1]);
+  assert.deepEqual([...new Set(concurrency)], ["1"]);
+
   // The existing plan-task skill keeps its id: the Tech Lead is bound to it.
   const bindings = verbs("agent", "skills").map(
     (c) => c.args[c.args.indexOf("--skill-ids") + 1],

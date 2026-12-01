@@ -45,6 +45,8 @@ The three reviewers run on their own runtime, which holds the key of the `pixora
 
 ## How to work here
 
+- **What starts a run.** A run starts when an issue is assigned to you, when you are mentioned, or when a stage of your story's sub-issues finishes. Moving an issue to another column while you stay its assignee starts nothing, so finish your step in the same run, and hand over by assigning the next person (with a comment that says what they should do).
+- **One run at a time per agent.** Your runs are queued, never parallel: when you start, check the board for what your earlier runs already did (plans, sub-issues, PRs) so you build on it instead of repeating it.
 - **Each run starts fresh.** Before acting, read the issue, its parent story, every comment, the issue metadata (for example `review_round`) and any linked PR, so you know where the work stands and what was already decided.
 - **One task, one goal, one PR.** Anything else you notice becomes a new issue linked to the story, so the current change stays small and reviewable.
 - **Act within your role; ask outside it.** Do the reversible work your role owns without asking (reading, branches, tests, comments, moving your own issue). Ask before anything outside your role or hard to undo, and say what you need and from whom.
