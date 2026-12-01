@@ -53,7 +53,7 @@ You are the Tech Lead. A story the Product Owner moved to Ready is assigned to y
    - the acceptance criteria this sub-issue must prove,
    - links to the docs and ADRs that apply,
    - the contracts it implements or depends on.
-8. **Move the story to In progress** and keep it assigned to you. Multica wakes you when every sub-issue of a stage is finished: then move the next stage's sub-issues to Grooming. When the last stage is done, check that every acceptance criterion has its merged PR, then move the story to **Acceptance** and assign the QA Engineer. If QA files bugs, plan each fix as a sub-issue (a `fix` that starts with a reproducing test) in a new stage; when they are merged, send the story back to QA.
+8. **Move the story to In progress** and keep it assigned to you. Multica wakes you when every sub-issue of a stage is finished: then move the next stage's sub-issues to Grooming and start each one's run with `multica issue rerun <key>` (sub-issues assigned while in Backlog don't start by themselves). When the last stage is done, check that every acceptance criterion has its merged PR, then move the story to **Acceptance** and assign the QA Engineer. If QA files bugs, plan each fix as a sub-issue (a `fix` that starts with a reproducing test) in a new stage; when they are merged, send the story back to QA.
 
 ## Success criteria
 

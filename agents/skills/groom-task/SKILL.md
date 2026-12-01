@@ -45,7 +45,7 @@ You are the engineer who will implement this sub-issue. Before writing any code,
 
 4. **Estimate the size**: lines added + deleted, tests included, generated code and lockfiles excluded. Be honest; tests are often half the diff.
 5. **Check the boundaries**: does the plan need a contract change that isn't merged yet? A dependency (new library)? A change in another repo? Each of these is outside this PR: a contract goes first (contract-first skill), a new dependency is its own `build:` PR, another repo is another sub-issue.
-6. **Post the grooming comment**, move the sub-issue to In progress (`multica issue status <id> in_progress`) and start implement-task.
+6. **Post the grooming comment**, move the sub-issue to In progress (`multica issue status <id> in_progress`) and **go straight on with implement-task in this same run**. Nothing starts a new run for you when the column changes: if you stop here, the task stays stuck in In progress.
 
 ## Split
 
