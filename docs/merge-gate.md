@@ -39,6 +39,7 @@ The gate applies **separation of duties**: whoever writes the code can't approve
   - The review is attached to the PR's **current head commit**.
 
 - **An approval only counts for the commit it was given on.** Any new push needs a new review.
+- **Until the App is installed** (the pilot), the review agents run `pixora-review` with `PIXORA_REVIEW_MODE=comment`: the verdict is posted as a PR comment with the same marker. A comment is never an approval, so every PR waits for the owner. The command and its modes: [tools/pixora-review](../tools/pixora-review/README.md).
 
 ## 4. Layer 3: the owner's approval
 
