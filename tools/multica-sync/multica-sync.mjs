@@ -54,10 +54,10 @@ export function loadSkills(hub) {
     .filter((d) => d.isDirectory())
     .map((d) => {
       const file = join(dir, d.name, "SKILL.md");
-      const { header } = parseFrontMatter(readFileSync(file, "utf8"));
+      const { header, body } = parseFrontMatter(readFileSync(file, "utf8"));
       if (header.name !== d.name)
         throw new Error(`${file}: name "${header.name}" must match its folder`);
-      return { name: header.name, description: header.description, file };
+      return { name: header.name, description: header.description, file, body };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -177,29 +177,33 @@ export function sync(opts, { run = cliRunner(), log = console.log } = {}) {
     const current = existingSkills.get(skill.name);
     if (current) {
       act(`update skill ${skill.name}`, () =>
-        run([
-          "skill",
-          "update",
-          current.id,
-          "--description",
-          skill.description,
-          "--content-file",
-          skill.file,
-        ]),
+        run(
+          [
+            "skill",
+            "update",
+            current.id,
+            "--description",
+            skill.description,
+            "--content-stdin",
+          ],
+          skill.body,
+        ),
       );
       skillIds[skill.name] = current.id;
     } else {
       const created = act(`create skill ${skill.name}`, () =>
-        run([
-          "skill",
-          "create",
-          "--name",
-          skill.name,
-          "--description",
-          skill.description,
-          "--content-file",
-          skill.file,
-        ]),
+        run(
+          [
+            "skill",
+            "create",
+            "--name",
+            skill.name,
+            "--description",
+            skill.description,
+            "--content-stdin",
+          ],
+          skill.body,
+        ),
       );
       skillIds[skill.name] = created?.id ?? `<new ${skill.name}>`;
     }
@@ -259,6 +263,13 @@ export function sync(opts, { run = cliRunner(), log = console.log } = {}) {
     }
     mentions[role.name] = `[@${role.name}](mention://agent/${id})`;
   }
+
+  // The owner is a member, mentioned by user id.
+  const owner = asList(run(["workspace", "member", "list"])).find(
+    (m) => m.role === "owner",
+  );
+  if (owner)
+    mentions.Owner = `[@${owner.name}](mention://member/${owner.user_id})`;
 
   // 3. Workspace context, with the mention links.
   const raw = readFileSync(

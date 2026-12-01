@@ -67,6 +67,8 @@ function fakeMultica({ skills = [], agents = [] } = {}) {
   const run = (args, input) => {
     calls.push({ args, input });
     const [noun, verb] = args;
+    if (noun === "workspace" && verb === "member")
+      return [{ name: "owner1", role: "owner", user_id: "u-1" }];
     if (verb === "list") return noun === "skill" ? skills : agents;
     if (verb === "create") return { id: `${noun}-${++next}` };
     return {};
@@ -88,6 +90,10 @@ test("creates what is missing, updates what exists, and runs reviewers in pilot 
     calls.filter((c) => c.args[0] === noun && c.args[1] === verb);
   assert.equal(verbs("skill", "update").length, 1);
   assert.equal(verbs("skill", "create").length, 12);
+  assert.ok(
+    verbs("skill", "create").every((c) => c.input.startsWith("# ")),
+    "skills are sent without their header",
+  );
   assert.equal(verbs("agent", "update").length, 1);
   assert.equal(verbs("agent", "create").length, 10);
   assert.ok(
@@ -107,7 +113,8 @@ test("creates what is missing, updates what exists, and runs reviewers in pilot 
   assert.ok(bindings.some((ids) => ids.split(",").includes("s-plan")));
   assert.equal(bindings.length, 11);
   assert.match(context, /\[@Product Owner\]\(mention:\/\/agent\/a-po\)/);
-  assert.doesNotMatch(context.split("| Owner ")[0], /_added at setup_/);
+  assert.doesNotMatch(context, /_added at setup_/);
+  assert.match(context, /\| \[@owner1\]\(mention:\/\/member\/u-1\) \|/);
   assert.deepEqual(calls.at(-1).args, [
     "workspace",
     "update",
@@ -141,6 +148,6 @@ test("dry run only lists, never writes", () => {
     { hub, runtime: "rt-1", dryRun: true },
     { run, log: () => {} },
   );
-  assert.ok(calls.every((c) => c.args[1] === "list"));
+  assert.ok(calls.every((c) => ["list", "member"].includes(c.args[1])));
   assert.ok(plan.length > 20);
 });
