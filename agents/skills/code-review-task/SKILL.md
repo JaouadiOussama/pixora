@@ -45,7 +45,7 @@ Write the review in a file (`review.md`), with each finding as:
 **[question]** ...
 ```
 
-Submit it as a **GitHub review from the `pixora-review` App**, the only approval the merge gate accepts ([merge-gate.md](../../../docs/merge-gate.md)). Never use labels or comments as an approval.
+Submit it with **`pixora-review`**, the only verdict the merge gate reads ([merge-gate.md](../../../docs/merge-gate.md)): a review from the `pixora-review` App, or, until the App is installed, a marked comment (`PIXORA_REVIEW_MODE=comment`, already set for you). Never use labels or plain comments as an approval.
 
 ```bash
 pixora-review submit --repo <repo> --pr <pr> --role code-reviewer \
@@ -54,7 +54,7 @@ pixora-review submit --repo <repo> --pr <pr> --role code-reviewer \
 
 The review is attached to the PR's current head commit; a later push voids it. Then:
 
-- **Approve** (`--verdict approve`) when there are no blocking findings and every specialist you asked for has approved: comment "Approved" on the sub-issue and move it to Merge (`merging`). The merge gate does the rest: it merges, or waits for the owner. Suggestions may stay open; the engineer may turn them into issues.
+- **Approve** (`--verdict approve`) when there are no blocking findings and every specialist the PR needs has approved (merge-gate.md section 4 lists them: Security, DBA, Architect): comment "Approved" on the sub-issue, move it to Merging (`merging`) and assign the **Tech Lead**, who merges it through the merge gate. Suggestions may stay open; the engineer may turn them into issues.
 - **Send back** (`--verdict request-changes`) when there is at least one blocking finding, and route by `review_round`:
   - round 1 → assign the engineer, move to In progress.
   - round 2 → assign the **senior engineer** for that side, move to In progress, and say on the sub-issue that it was escalated and why.

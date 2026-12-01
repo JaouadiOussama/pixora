@@ -5,15 +5,16 @@
 // current head commit, with the reviewer's role as a marker on the first line of the body
 // (docs/merge-gate.md section 3). No dependencies: Node's own crypto signs the App's JWT.
 //
-// Pilot mode (PIXORA_REVIEW_MODE=comment): until the App is installed, the verdict is posted as a
-// PR comment with the user's GitHub CLI token. A comment is never an approval: the owner merges.
+// Comment mode (PIXORA_REVIEW_MODE=comment): until the App is installed, the verdict is posted as a
+// PR comment with the user's GitHub CLI token, naming the reviewed commit; the merge gate
+// (tools/pixora-merge) reads it like a review, for that commit only.
 
 import { createSign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-export const ROLES = ["code-reviewer", "security", "dba"];
+export const ROLES = ["code-reviewer", "security", "dba", "architect"];
 export const VERDICTS = {
   approve: "APPROVE",
   "request-changes": "REQUEST_CHANGES",
@@ -93,6 +94,7 @@ export function buildBody({ role, verdict, text, mode }) {
     "code-reviewer": "Code review",
     security: "Security review",
     dba: "Database review",
+    architect: "Architecture review",
   }[role];
   const label = {
     approve: "Approved",
@@ -103,7 +105,7 @@ export function buildBody({ role, verdict, text, mode }) {
   if (mode === "comment") {
     lines.push(
       "",
-      "_Pilot: posted as a comment because the `pixora-review` App is not installed yet. It is not an approval; the owner merges._",
+      "_Posted as a comment because the `pixora-review` App is not installed yet. The merge gate reads this verdict for the commit named below only._",
     );
   }
   lines.push("", trimmed);

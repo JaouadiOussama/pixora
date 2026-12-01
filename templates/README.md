@@ -23,4 +23,4 @@ Claude Code loads `CLAUDE.md` into every session in the repository, and agents r
 
 Keep each file well under 200 lines; a longer file is followed less reliably. Maintainer notes go in HTML comments, which Claude Code strips before loading.
 
-Changes to these templates are owner-tier at the merge gate. A change to a template doesn't update the repositories already created from it: open a sub-issue per repository if the change should apply there too.
+Changes to these templates need the Security Engineer's approval at the merge gate, as well as the Code Reviewer's. A change to a template doesn't update the repositories already created from it: open a sub-issue per repository if the change should apply there too.

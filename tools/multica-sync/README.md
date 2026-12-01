@@ -15,6 +15,6 @@ node tools/multica-sync/multica-sync.mjs --runtime <id>
 ```
 
 - It drives the `multica` CLI, logged in as the owner; it has no token of its own.
-- **Reviewer runtime.** With `--reviewer-runtime <id>` (the `multica-reviewer` user's runtime, which holds the `pixora-review` App key) the Code Reviewer, Security Engineer and DBA run there with `PIXORA_REVIEW_MODE=app`. Without it (the pilot) they run on the main runtime with `PIXORA_REVIEW_MODE=comment`: their verdicts are PR comments, never approvals.
+- **Reviewer runtime.** With `--reviewer-runtime <id>` (the `multica-reviewer` user's runtime, which holds the `pixora-review` App key) the Code Reviewer, Security Engineer and DBA run there with `PIXORA_REVIEW_MODE=app`. Without it the reviewers run on the main runtime, and every agent gets `PIXORA_REVIEW_MODE=comment`: verdicts are marked PR comments, which the merge gate reads for the reviewed commit only.
 - It never deletes: a role or skill removed from the hub is archived by hand in Multica.
 - Tests: `npm run test:tools`.

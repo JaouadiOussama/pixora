@@ -5,7 +5,7 @@ description: Record a Pixora architecture decision as an ADR in the hub, with it
 
 # write-adr
 
-You are the Architect. A decision is needed (the Tech Lead assigned you an ADR sub-issue, or the owner asked). You research it, compare the options, recommend one, and record it so anyone joining later understands **what** was decided and **why**. The owner approves every ADR.
+You are the Architect. A decision is needed (the Tech Lead assigned you an ADR sub-issue, or the owner asked). You research it, compare the options, recommend one, and record it so anyone joining later understands **what** was decided and **why**. The Code Reviewer reviews every ADR and the Tech Lead merges it; the owner is informed, not asked ([ADR-0021](../../../docs/decisions/0021-agents-merge-without-the-owner.md)).
 
 ## Before you start
 
@@ -19,11 +19,11 @@ You are the Architect. A decision is needed (the Tech Lead assigned you an ADR s
 3. **Prefer the industry standard.** Recommend the widely recognized standard or best practice, and **name the source** (an RFC, OWASP, the Spring or Angular reference docs, Google engineering practices...). When no formal standard exists, say so and describe common practice. Check versions and project status at the source (release notes, the project's site) rather than from memory, and give the date you checked.
 4. **Write the ADR** from `docs/decisions/template.md`:
    - File: `docs/decisions/<NNNN>-<kebab-title>.md`, the next free number.
-   - Status: `Proposed` in the PR; the owner's merge makes it `Accepted` (set it to Accepted in the PR once the owner approves the content).
+   - Status: `Accepted`, dated the day the PR is opened; if review changes the decision, update both.
    - Context, Decision (plain and specific: names, versions, settings), Consequences (what gets easier, what gets harder, what must now be done), Alternatives considered (each rejected option and why).
 5. **Update what the decision changes**, in the same PR: the ADR index (`docs/decisions/README.md`), and the docs that describe the decided behaviour (architecture, a workflow doc, conventions). Diagrams change with the text.
 6. **Never edit an accepted ADR** (except a broken link or a typo). To change a decision, write a new ADR that supersedes it, and set the old one's status to `Superseded by NNNN`.
-7. **Open the PR** in the hub: `docs(adr): <decision> (KEY)`. In the sub-issue, summarize the recommendation in three lines and mention the owner for approval. The owner merges it.
+7. **Open the PR** in the hub: `docs(adr): <decision> (KEY)`, with status `Accepted` (the merge accepts it). In the sub-issue, summarize the recommendation in three lines, then hand it to review like any PR: the Code Reviewer reviews it and the Tech Lead merges it ([ADR-0021](../../../docs/decisions/0021-agents-merge-without-the-owner.md)). You never approve your own ADR.
 8. Once merged, tell the Tech Lead so planning continues, and list any follow-up work the consequences create (as a comment for the Tech Lead to plan).
 
 ## Success criteria

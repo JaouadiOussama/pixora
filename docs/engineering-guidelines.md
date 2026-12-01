@@ -19,13 +19,13 @@ flowchart TD
     H --> I["Push and open a PR<br/>(title = Conventional Commit)"]
     I --> J["CI checks (section 6)"]
     J -- "fail" --> G
-    J -- "pass" --> K["Review (Reviewer agent, then the merge gate)"]
+    J -- "pass" --> K["Review (Code Reviewer, + Security / DBA / Architect)"]
     K -- "changes requested" --> G
-    K -- "approved" --> L["Squash merge to main, branch deleted"]
+    K -- "approved" --> L["Tech Lead runs the merge gate: squash merge to main, branch deleted"]
     L --> M["Issue moves to Done"]
 ```
 
-The review loop and the agents' roles are in [agents/README.md](../agents/README.md). Which PRs merge automatically and which need the owner is decided by the [merge gate](merge-gate.md) ([ADR-0020](decisions/0020-merge-gate.md)).
+The review loop and the agents' roles are in [agents/README.md](../agents/README.md). Which approvals each PR needs and what is checked before it merges is decided by the [merge gate](merge-gate.md) ([ADR-0021](decisions/0021-agents-merge-without-the-owner.md)).
 
 ## 2. Branches and commits
 
@@ -74,11 +74,11 @@ The review loop and the agents' roles are in [agents/README.md](../agents/README
 
 Size = lines added + lines deleted, **tests included**. Generated code (for example `src/app/api/` in pixora-web), lockfiles, snapshots and binary files are not counted. CI measures it on every PR.
 
-| Size              | What happens                                                                                                                                                                                             |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **≤ 400 lines**   | Normal. Can merge automatically if every other gate passes.                                                                                                                                              |
-| **401–800 lines** | CI adds the `size/L` label. Never merges automatically; it needs the owner's approval ([merge gate](merge-gate.md)).                                                                                     |
-| **> 800 lines**   | CI fails. The PR must be split. In rare justified cases (a project scaffold, a mass rename) the owner temporarily switches off the size check in the ruleset ([ADR-0020](decisions/0020-merge-gate.md)). |
+| Size              | What happens                                                                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **≤ 400 lines**   | Normal.                                                                                                                                                                         |
+| **401–800 lines** | CI adds the `size/L` label. Needs a second approval, from the Architect ([merge gate](merge-gate.md), [ADR-0021](decisions/0021-agents-merge-without-the-owner.md)).            |
+| **> 800 lines**   | CI fails and the merge gate refuses. The PR must be split. Generated files marked `linguist-generated` in `.gitattributes` (for example the Maven wrapper scripts) don't count. |
 
 Why: review quality drops quickly as diffs grow. Google's engineering practices treat ~100 lines as a reasonable change and ~1,000 as usually too large, and the SmartBear/Cisco code review study found reviews lose effectiveness beyond 200–400 lines.
 
@@ -179,19 +179,19 @@ Formatting is done by tools and is **never discussed in review**.
 
 ## 6. Checks on every pull request
 
-| Check                      | Tool                                                                  | Fails the PR when                                                                                            |
-| -------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| PR title                   | Conventional Commits check                                            | The title doesn't follow section 2                                                                           |
-| PR size                    | Line count (section 3)                                                | Over 800 lines (401–800 only adds `size/L`)                                                                  |
-| Formatting                 | Spotless, Prettier                                                    | A file isn't formatted                                                                                       |
-| Compile-time analysis      | Error Prone + NullAway, TypeScript strict                             | Any error                                                                                                    |
-| Lint                       | ESLint, Spectral (hub)                                                | Any error                                                                                                    |
-| Tests                      | Unit, slice, integration, contract, ArchUnit (Maven `verify`), Vitest | Any failing test                                                                                             |
-| Quality gate               | SonarQube Cloud, Sonar way                                            | Any condition in section 4 fails                                                                             |
-| Code scanning              | CodeQL                                                                | A new alert of high or critical severity                                                                     |
-| New dependencies           | GitHub dependency review                                              | A newly added dependency has a known vulnerability                                                           |
-| Container image            | Trivy                                                                 | A fixable vulnerability of high or critical severity                                                         |
-| **Merge gate** (runs last) | `merge-gate` ([merge-gate.md](merge-gate.md))                         | Required App reviews are missing, `main` is red, or the PR needs the owner and the owner hasn't approved yet |
+| Check                      | Tool                                                                  | Fails the PR when                                                                   |
+| -------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| PR title                   | Conventional Commits check                                            | The title doesn't follow section 2                                                  |
+| PR size                    | Line count (section 3)                                                | Over 800 lines (401–800 only adds `size/L`)                                         |
+| Formatting                 | Spotless, Prettier                                                    | A file isn't formatted                                                              |
+| Compile-time analysis      | Error Prone + NullAway, TypeScript strict                             | Any error                                                                           |
+| Lint                       | ESLint, Spectral (hub)                                                | Any error                                                                           |
+| Tests                      | Unit, slice, integration, contract, ArchUnit (Maven `verify`), Vitest | Any failing test                                                                    |
+| Quality gate               | SonarQube Cloud, Sonar way                                            | Any condition in section 4 fails                                                    |
+| Code scanning              | CodeQL                                                                | A new alert of high or critical severity                                            |
+| New dependencies           | GitHub dependency review                                              | A newly added dependency has a known vulnerability                                  |
+| Container image            | Trivy                                                                 | A fixable vulnerability of high or critical severity                                |
+| **Merge gate** (runs last) | `merge-gate` ([merge-gate.md](merge-gate.md))                         | A required approval on the head commit is missing, a check failed, or `main` is red |
 
 Also on, outside the PR checks:
 

@@ -35,7 +35,7 @@ The rules for all Pixora repositories live in the hub (https://github.com/Jaouad
 2. **Tokens never reach the browser.** The browser only has the `SESSION` cookie; services receive the token through `TokenRelay`, and the `Cookie` header is removed before routing.
 3. **`/api/**` never redirects to login:** an unauthenticated API call gets `401`.
 4. **Routes follow the hub's routing map.** A new public path is a contract change first, then a route here.
-5. **Security config and routes are owner-tier** at the merge gate and always get a Security review. No secrets in code, config or logs.
+5. **Security config and routes always need the Security Engineer's approval** at the merge gate. No secrets in code, config or logs.
 
 ## Lessons
 

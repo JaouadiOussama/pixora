@@ -35,7 +35,7 @@ Each file has a header between `---` lines and the instructions below it.
 
 The [workspace context](../workspace-context.md) is loaded once for the whole workspace (by `tools/multica-sync`, which also fills in the mention links). Multica gives it to every agent on every run, so rules shared by all agents live there instead of being copied into eleven files. When an agent is created, put its mention link in the workspace context's team table.
 
-Changes apply from the next run. The flow for a change is: a PR to this folder (it touches `agents/**`, so it always waits for the owner at the merge gate), then [`tools/multica-sync`](../../tools/multica-sync/README.md), which loads the roles, the skills and the workspace context into Multica in one run.
+Changes apply from the next run. The flow for a change is: a PR to this folder (it touches `agents/**`, so the merge gate needs the Security Engineer's approval as well as the Code Reviewer's), then [`tools/multica-sync`](../../tools/multica-sync/README.md), which loads the roles, the skills and the workspace context into Multica in one run.
 
 **No squad for now.** Multica's squads suit work whose owner isn't known when the issue is created; here every story goes to the Tech Lead, who assigns each sub-issue directly. A squad can be added later without changing these files.
 
@@ -55,8 +55,8 @@ They follow Anthropic's guidance for prompting Claude ([prompting best practices
 
 Instructions are context, not configuration: a rule that must always hold is enforced outside the prompt. In Pixora:
 
-- **Merging** is controlled by the GitHub ruleset and the merge gate ([merge-gate.md](../../docs/merge-gate.md)): no agent can merge or skip a check, whatever its instructions say.
-- **Approving** needs the `pixora-review` App key, which only the `multica-reviewer` runtime holds. The reviewers' GitHub access comes from App tokens with read access and reviews only, so they can't push code either.
+- **Merging** goes through the merge gate ([merge-gate.md](../../docs/merge-gate.md)): the Tech Lead runs `pixora-merge`, which merges only when the required approvals are on the head commit and the checks pass. The `main` ruleset forces every change through a squash-merged PR.
+- **Approving** is a `pixora-review` verdict on the head commit, from the role the gate requires. Planned: the App key, held only by the `multica-reviewer` runtime, so that only reviewers can approve.
 - **The coding agents' token** has only Contents, Pull requests and Issues permissions, so they can't change settings, rulesets, secrets or environments.
 
 ## Improving a role

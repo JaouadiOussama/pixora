@@ -1,0 +1,356 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  evaluate,
+  parseMarker,
+  requiredRoles,
+  reviewedCommit,
+  verdictsOn,
+} from "./policy.mjs";
+import {
+  ciState,
+  countLines,
+  parseArgs,
+  report,
+  UsageError,
+} from "./pixora-merge.mjs";
+
+const HEAD = "a".repeat(40);
+const OLD = "b".repeat(40);
+
+const basePr = {
+  state: "open",
+  draft: false,
+  title: "feat(profile): create the profile on first login (PIXO-12)",
+  author: "JaouadiOussama",
+  baseRef: "main",
+  defaultBranch: "main",
+  headSha: HEAD,
+  upToDate: true,
+  mergeable: true,
+};
+const approve = (role, sha = HEAD, at = "2026-12-01T10:00:00Z") => ({
+  role,
+  verdict: "approve",
+  sha,
+  at,
+});
+const green = { state: "success", failing: [] };
+
+const facts = (over = {}) => ({
+  pr: basePr,
+  files: [
+    "src/main/java/io/github/jaouadioussama/pixora/user/profile/ProfileService.java",
+  ],
+  lines: 180,
+  reviews: [approve("code-reviewer")],
+  checks: green,
+  local: { ran: false },
+  mainRed: false,
+  ...over,
+});
+
+test("a small reviewed feature with green CI merges", () => {
+  const d = evaluate(facts());
+  assert.deepEqual(d.reasons, []);
+  assert.ok(d.ok);
+});
+
+test("an approval on an older commit doesn't count", () => {
+  const d = evaluate(facts({ reviews: [approve("code-reviewer", OLD)] }));
+  assert.equal(d.ok, false);
+  assert.match(d.reasons[0], /Missing approval from code-reviewer/);
+});
+
+test("the latest verdict of a role wins", () => {
+  const reviews = [
+    approve("code-reviewer", HEAD, "2026-12-01T10:00:00Z"),
+    {
+      role: "code-reviewer",
+      verdict: "request-changes",
+      sha: HEAD,
+      at: "2026-12-01T11:00:00Z",
+    },
+  ];
+  assert.equal(
+    verdictsOn(HEAD, reviews).get("code-reviewer"),
+    "request-changes",
+  );
+  assert.match(evaluate(facts({ reviews })).reasons[0], /requested changes/);
+});
+
+test("a request for changes from a role that wasn't required still blocks", () => {
+  const reviews = [
+    approve("code-reviewer"),
+    {
+      role: "security",
+      verdict: "request-changes",
+      sha: HEAD,
+      at: "2026-12-01T12:00:00Z",
+    },
+  ];
+  assert.match(
+    evaluate(facts({ reviews })).reasons.join(),
+    /security requested changes/,
+  );
+});
+
+test("security, DBA and architect are required for their areas", () => {
+  const roles = (files, extra = {}) =>
+    [
+      ...requiredRoles({
+        title: basePr.title,
+        files,
+        lines: 100,
+        ...extra,
+      }).keys(),
+    ].sort();
+  assert.deepEqual(roles(["src/main/java/x/security/JwtConfig.java"]), [
+    "code-reviewer",
+    "security",
+  ]);
+  assert.deepEqual(
+    roles(["src/main/resources/db/migration/V002__profile.sql"]),
+    ["code-reviewer", "dba"],
+  );
+  assert.deepEqual(roles(["pom.xml"]), ["code-reviewer", "security"]);
+  assert.deepEqual(roles([".github/workflows/ci.yml"]), [
+    "code-reviewer",
+    "security",
+  ]);
+  assert.deepEqual(roles(["agents/skills/plan-task/SKILL.md"]), [
+    "code-reviewer",
+    "security",
+  ]);
+  assert.deepEqual(roles(["CLAUDE.md"]), ["code-reviewer", "security"]);
+  assert.deepEqual(roles(["contracts/openapi/user-service.yaml"]), [
+    "architect",
+    "code-reviewer",
+  ]);
+  assert.deepEqual(
+    roles(["docs/decisions/0022-x.md"]),
+    ["code-reviewer"],
+    "the Architect writes ADRs, so it is not their reviewer",
+  );
+  assert.deepEqual(roles(["src/a.java"], { lines: 401 }), [
+    "architect",
+    "code-reviewer",
+  ]);
+  assert.deepEqual(
+    roles(["src/a.java"], { title: "feat(api)!: drop v0 (PIXO-3)" }),
+    ["architect", "code-reviewer"],
+  );
+  assert.deepEqual(
+    roles(["README.md"], { title: "build: bump the wrapper (PIXO-3)" }),
+    ["code-reviewer", "security"],
+  );
+});
+
+test("a migration without the DBA's approval is refused", () => {
+  const d = evaluate(
+    facts({ files: ["src/main/resources/db/migration/V002__profile.sql"] }),
+  );
+  assert.match(d.reasons.join(), /Missing approval from dba/);
+  assert.ok(
+    evaluate(
+      facts({
+        files: ["src/main/resources/db/migration/V002__profile.sql"],
+        reviews: [approve("code-reviewer"), approve("dba")],
+      }),
+    ).ok,
+  );
+});
+
+test("over 800 lines is refused even with every approval", () => {
+  const d = evaluate(
+    facts({
+      lines: 801,
+      reviews: [approve("code-reviewer"), approve("architect")],
+    }),
+  );
+  assert.match(d.reasons.join(), /over the 800-line limit/);
+});
+
+test("CI must be green; without CI the local checks must have passed", () => {
+  assert.match(
+    evaluate(
+      facts({ checks: { state: "failure", failing: ["build"] } }),
+    ).reasons.join(),
+    /CI failed on the head commit: build/,
+  );
+  assert.match(
+    evaluate(
+      facts({ checks: { state: "pending", failing: [] } }),
+    ).reasons.join(),
+    /still running/,
+  );
+  assert.match(
+    evaluate(facts({ checks: { state: "none", failing: [] } })).reasons.join(),
+    /weren't run locally/,
+  );
+  assert.match(
+    evaluate(
+      facts({
+        checks: { state: "none", failing: [] },
+        local: { ran: true, passed: false, command: "./mvnw verify" },
+      }),
+    ).reasons.join(),
+    /failed locally/,
+  );
+  assert.ok(
+    evaluate(
+      facts({
+        checks: { state: "none", failing: [] },
+        local: { ran: true, passed: true, command: "./mvnw verify" },
+      }),
+    ).ok,
+  );
+});
+
+test("a red main lets only fixes through", () => {
+  assert.match(
+    evaluate(facts({ mainRed: true })).reasons.join(),
+    /main is red/,
+  );
+  assert.ok(
+    evaluate(
+      facts({
+        mainRed: true,
+        pr: { ...basePr, title: "fix(profile): restore the build (PIXO-13)" },
+      }),
+    ).ok,
+  );
+});
+
+test("state, draft, base, conflicts, staleness and title are all checked", () => {
+  const reasons = evaluate(
+    facts({
+      pr: {
+        ...basePr,
+        state: "closed",
+        draft: true,
+        baseRef: "dev",
+        mergeable: false,
+        upToDate: false,
+        title: "Add profile",
+      },
+    }),
+  ).reasons.join("\n");
+  for (const text of [
+    "closed",
+    "draft",
+    "targets dev",
+    "conflicts",
+    "behind main",
+    "Conventional Commit",
+  ])
+    assert.match(reasons, new RegExp(text));
+});
+
+test("Dependabot titles have no issue key", () => {
+  const pr = {
+    ...basePr,
+    author: "dependabot[bot]",
+    title: "build(deps): bump spring-boot from 4.1.2 to 4.1.3",
+  };
+  assert.ok(
+    evaluate(
+      facts({
+        pr,
+        files: ["pom.xml"],
+        reviews: [approve("code-reviewer"), approve("security")],
+      }),
+    ).ok,
+  );
+});
+
+test("markers and reviewed commits are parsed from bodies", () => {
+  assert.deepEqual(
+    parseMarker("<!-- pixora-review role=dba verdict=approve -->\n### x"),
+    { role: "dba", verdict: "approve" },
+  );
+  assert.equal(parseMarker("LGTM"), null);
+  assert.equal(
+    reviewedCommit(`text\n\n<sub>Reviewed commit ${HEAD}</sub>`),
+    HEAD,
+  );
+});
+
+test("lines are counted like the pr-size check", () => {
+  const numstat = [
+    "10\t5\tsrc/A.java",
+    "-\t-\tlogo.png",
+    "900\t0\tpackage-lock.json",
+    "300\t0\tsrc/api/generated.ts",
+    "3\t1\tsrc/__snapshots__/x.snap",
+  ].join("\n");
+  assert.equal(
+    countLines(numstat, (p) => p === "src/api/generated.ts"),
+    15,
+  );
+});
+
+test("CI state from check runs and statuses", () => {
+  assert.deepEqual(ciState([], []), { state: "none", failing: [] });
+  assert.equal(
+    ciState([{ name: "build", status: "completed", conclusion: "success" }], [])
+      .state,
+    "success",
+  );
+  assert.equal(
+    ciState([{ name: "build", status: "in_progress", conclusion: null }], [])
+      .state,
+    "pending",
+  );
+  assert.deepEqual(
+    ciState(
+      [{ name: "build", status: "completed", conclusion: "failure" }],
+      [],
+    ),
+    { state: "failure", failing: ["build"] },
+  );
+  assert.equal(
+    ciState(
+      [{ name: "merge-gate", status: "completed", conclusion: "failure" }],
+      [],
+    ).state,
+    "none",
+    "the gate's own check is ignored",
+  );
+  assert.equal(
+    ciState([], [{ context: "sonar", state: "failure" }]).state,
+    "failure",
+  );
+});
+
+test("arguments are validated", () => {
+  assert.deepEqual(
+    parseArgs(["--repo", "pixora-web", "--pr", "4", "--dir", "/w"]),
+    { dryRun: false, repo: "pixora-web", pr: 4, dir: "/w" },
+  );
+  assert.throws(
+    () => parseArgs(["--repo", "pixora-web", "--pr", "4"]),
+    UsageError,
+  );
+  assert.throws(
+    () => parseArgs(["--repo", "../x", "--pr", "4", "--dir", "/w"]),
+    UsageError,
+  );
+});
+
+test("the report lists the required approvals and the reasons", () => {
+  const decision = evaluate(facts({ reviews: [] }));
+  const body = report({
+    decision,
+    pr: basePr,
+    lines: 180,
+    checks: green,
+    local: { ran: false },
+    merged: false,
+    dryRun: false,
+  });
+  assert.match(body, /^<!-- pixora-merge -->/);
+  assert.match(body, /Merge gate: refused/);
+  assert.match(body, /\| code-reviewer \| every PR \|/);
+  assert.match(body, /Missing approval from code-reviewer/);
+});

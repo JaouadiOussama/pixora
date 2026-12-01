@@ -58,14 +58,14 @@ test("the body starts with the role marker the gate reads", () => {
   assert.doesNotMatch(body, /Pilot/);
 });
 
-test("pilot comments say they are not approvals", () => {
+test("comment verdicts say which commit they cover", () => {
   const body = buildBody({
     role: "security",
     verdict: "approve",
     text: "ok",
     mode: "comment",
   });
-  assert.match(body, /It is not an approval/);
+  assert.match(body, /for the commit named below only/);
 });
 
 test("an empty body is refused", () => {

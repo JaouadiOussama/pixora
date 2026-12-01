@@ -15,7 +15,7 @@ An API or event change is **always two PRs**: the contract in the hub first, the
 - Every event has a schema for its payload inside the standard envelope, its topic (`pixora.<service>.<aggregate>`), its key (the aggregate id) and an example.
 - Spectral must pass (CI runs it).
 - Title: `feat(contracts): add <thing> to <service> (KEY)`; breaking: `feat(contracts)!:` with the migration explained.
-- The owner approves contract changes at the planning stage; the PR is merged by the owner.
+- A contract PR needs the Architect's approval as well as the Code Reviewer's; the Tech Lead merges it through the merge gate.
 
 ## 2. Breaking or not?
 
