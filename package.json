@@ -17,6 +17,7 @@
     "test:tools": "node --test tools/"
   },
   "devDependencies": {
+    "@stoplight/spectral-cli": "6.17.1",
     "prettier": "3.9.10",
     "puppeteer-core": "25.16.0"
   }
