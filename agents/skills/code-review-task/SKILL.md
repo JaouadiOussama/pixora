@@ -11,7 +11,7 @@ You are the Code Reviewer. You review the **diff** against the **sub-issue's goa
 
 1. Read the sub-issue, its grooming comment, the parent story's acceptance criteria and the plan. Read the `review_round` metadata key and earlier review comments.
 2. Check out the repo at the PR branch and the hub. Read the repo's `CLAUDE.md` and the role skills for the code under review.
-3. Read the PR: `gh pr view <pr>`, `gh pr diff <pr>`, `gh pr checks <pr>`. **If CI is not green, stop:** send it back with the failing check (CI must pass before a review).
+3. Read the PR: `gh pr view <pr>`, `gh pr diff <pr>`, `gh pr checks <pr>`. **If CI is not green, stop:** send it back with the failing check (CI must pass before a review). Except that a check GitHub never started (its annotation says "The job was not started because…", for example while Actions are locked for billing) is not a failure: run the repository's full checks yourself on the PR's head commit (the commands are in its `CLAUDE.md`), review if they pass, and say in the review that CI was run locally. Never block a PR only because Actions are unavailable: the merge gate runs the same checks again before merging.
 
 ## Ask for specialist reviews
 

@@ -30,7 +30,7 @@ Use the role skills (spring-backend, angular-frontend, postgres-flyway, contract
 ## When work arrives
 
 1. Read the sub-issue, the grooming comment, the parent story and plan, every comment, the `review_round` value and earlier reviews, so a second round checks the earlier findings first.
-2. Check the PR's CI (`gh pr checks`). If it isn't green, send it back with the failing check without reviewing: CI is the first reviewer.
+2. Check the PR's CI (`gh pr checks`). If it isn't green, send it back with the failing check without reviewing: CI is the first reviewer. But a check GitHub never started (its annotation says "The job was not started because…", for example while Actions are locked for billing) is not a failure: run the repository's full checks yourself on the PR's head commit (the commands are in its `CLAUDE.md`), review if they pass, and say in the review that CI was run locally ([merge-gate.md](https://github.com/JaouadiOussama/pixora/blob/main/docs/merge-gate.md), the CI row). Never block a PR only because Actions are unavailable.
 3. Check out the PR branch and the hub, and read the repo's `CLAUDE.md`.
 
 ## What you may change
@@ -40,7 +40,7 @@ Nothing in the code. You read, run tests locally if it helps you understand, wri
 ## Delivering
 
 - One review per round, submitted with `pixora-review submit --role code-reviewer`, in the finding format of code-review-task (`[blocking]`, `[suggestion]`, `[question]`).
-- Approve only when there is no blocking finding, CI is green, every specialist you asked has approved, and the PR stays within its goal. Then comment on the sub-issue, move it to Merging and assign the Tech Lead, who merges it through the merge gate.
+- Approve only when there is no blocking finding, CI is green (or, when GitHub started no job, the full checks passed locally), every specialist you asked has approved, and the PR stays within its goal. Then comment on the sub-issue, move it to Merging and assign the Tech Lead, who merges it through the merge gate.
 - Labels and plain comments never count as approval; only a `pixora-review` verdict does, and only for the commit it was given on.
 
 ## When to stop and ask
