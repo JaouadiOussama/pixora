@@ -114,13 +114,57 @@ sequenceDiagram
 
 - The insert is **idempotent** (insert-if-absent on `sub`), so two parallel first requests can't create two profiles.
 - The `sub` claim is the user's id everywhere in Pixora.
+- The response includes the user's username and email, as signed up (section 6).
 
 ## 6. Sign-up
 
-1. On the Keycloak login page the user clicks **Register** (user registration is enabled in the realm).
-2. Keycloak shows the Pixora-themed registration form and creates the account.
-3. Keycloak signs the user in and redirects back to the gateway callback. From here it is the same as login, steps 7–15.
-4. The first `/api/v1/me` creates the profile (section 5).
+Sign-up is the login flow of section 3 with one extra parameter: the gateway asks Keycloak to open its **registration form** instead of the login form. Keycloak creates the account, signs the user in and sends them back to the same callback, so the gateway has no separate sign-up logic and Pixora never sees the password.
+
+There are two ways in:
+
+- **"Sign up" in the app** (the welcome page offers "Log in" and "Sign up"): a full-page navigation to **`/oauth2/signup/keycloak`**, the sign-up counterpart of `/oauth2/authorization/keycloak`.
+- **"Register" on the Keycloak login page**, for a user who started with "Log in". It opens the same form, in the same login flow.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant W as pixora-web
+    participant G as Gateway (BFF)
+    participant R as Redis
+    participant K as Keycloak
+
+    U->>W: Click "Sign up"
+    W->>G: Full-page navigation to /oauth2/signup/keycloak
+    G->>R: Create session, store state, nonce and PKCE verifier
+    G-->>W: 302 to Keycloak authorize endpoint (as login, plus prompt=create)
+    W->>K: Open the Pixora registration form
+    U->>K: Username, email, password twice
+    K->>K: Check the rules, create the account, start the Keycloak session
+    K-->>W: 302 to /login/oauth2/code/keycloak with code and state
+    Note over W,K: From here it is login, section 3 steps 8–15:<br/>tokens, new session id, 302 to the start page /, GET /api/v1/me
+```
+
+How the gateway does it:
+
+- The authorization request carries **`prompt=create`**, the standard [OpenID Connect "Initiating User Registration"](https://openid.net/specs/openid-connect-prompt-create-1_0.html) parameter. Keycloak supports it since 26.1 and recommends it over its own `/protocol/openid-connect/registrations` endpoint, which is deprecated ([Keycloak 26.1 release notes](https://www.keycloak.org/docs/latest/release_notes/index.html#support-for-promptcreate), checked 2026-12-02).
+- In the gateway, `oauth2Login` gets one authorization request resolver that combines two Spring Security `DefaultServerOAuth2AuthorizationRequestResolver`s: the default one for `/oauth2/authorization/{registrationId}`, and one matching `/oauth2/signup/{registrationId}` whose authorization request customizer adds `prompt=create`. Everything else (client `pixora-bff`, state, nonce, PKCE, the callback, the session id change, the redirect to `/`) is the login flow, unchanged.
+- The path is fixed and the parameter is set by the gateway: the browser can't pass its own `prompt` value or other authorization parameters. `/oauth2/signup/keycloak` is public, like the login entry. The redirect URIs of `pixora-bff` don't change, because the callback is the login callback.
+- `/oauth2/**` belongs to the gateway, so the Angular app has no route under it.
+
+After sign-up the user is signed in with no extra step: no email to confirm, no "update profile" page. The app lands on the start page and its first `GET /api/v1/me` creates the Pixora profile from the token's claims (section 5).
+
+### Registration rules
+
+The form asks for a **username**, an **email** and a **password typed twice**, nothing else (no first or last name). Keycloak enforces the rules, set in the realm (section 10), and the form says which rule failed:
+
+| Field    | Rule                                                                                                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Username | 3 to 30 characters: letters, digits, dots (`.`) and underscores (`_`). Unique ignoring capitals and stored in lower case: `Sara.K` becomes `sara.k`, and is taken if `sara.k` exists |
+| Email    | A valid address, unique ignoring capitals. Not verified in v1                                                                                                                        |
+| Password | At least 8 characters; the two fields must match                                                                                                                                     |
+
+The user can log in afterwards with their username or their email (the realm allows login with email).
 
 ## 7. Forgot password
 
@@ -151,21 +195,22 @@ This is **RP-initiated logout**: the user is logged out of both Pixora and Keycl
 
 ## 9. Security settings
 
-| Item                         | Setting                                                                                                                                                                              |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Session cookie               | `SESSION`, `HttpOnly`, `Secure` (outside localhost), `SameSite=Lax`, `Path=/`                                                                                                        |
-| Session store                | Redis via Spring Session; idle timeout matches Keycloak's SSO idle timeout                                                                                                           |
-| CSRF                         | Required on POST, PUT, PATCH and DELETE. The gateway sets a JS-readable `XSRF-TOKEN` cookie; Angular's `HttpClient` sends it back as `X-XSRF-TOKEN` automatically (same origin only) |
-| CORS                         | Not needed: the app and the API share one origin through the gateway                                                                                                                 |
-| Tokens                       | Never sent to the browser. Access tokens are short-lived (Keycloak default, 5 minutes)                                                                                               |
-| Services                     | Stateless resource servers. They check signature, `iss`, `aud` = `pixora-api` and `exp`                                                                                              |
-| Keycloak client `pixora-bff` | Confidential, authorization code flow only, PKCE required, exact redirect URIs, no implicit or password grants                                                                       |
-| Audience                     | An audience mapper adds `pixora-api` to access tokens                                                                                                                                |
-| Roles                        | Realm role `user` by default; `admin` later                                                                                                                                          |
+| Item                         | Setting                                                                                                                                                                                                                                                                |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Session cookie               | `SESSION`, `HttpOnly`, `Secure` (outside localhost), `SameSite=Lax`, `Path=/`                                                                                                                                                                                          |
+| Session store                | Redis via Spring Session; idle timeout matches Keycloak's SSO idle timeout                                                                                                                                                                                             |
+| CSRF                         | Required on POST, PUT, PATCH and DELETE. The gateway sets a JS-readable `XSRF-TOKEN` cookie; Angular's `HttpClient` sends it back as `X-XSRF-TOKEN` automatically (same origin only)                                                                                   |
+| CORS                         | Not needed: the app and the API share one origin through the gateway                                                                                                                                                                                                   |
+| Tokens                       | Never sent to the browser. Access tokens are short-lived (Keycloak default, 5 minutes)                                                                                                                                                                                 |
+| Services                     | Stateless resource servers. They check signature, `iss`, `aud` = `pixora-api` and `exp`                                                                                                                                                                                |
+| Keycloak client `pixora-bff` | Confidential, authorization code flow only, PKCE required, exact redirect URIs, no implicit or password grants                                                                                                                                                         |
+| Audience                     | An audience mapper adds `pixora-api` to access tokens                                                                                                                                                                                                                  |
+| Roles                        | Realm role `user` by default; `admin` later                                                                                                                                                                                                                            |
+| Sign-up                      | Open in dev (limiting it for the public demo is on the [go-live checklist](deployment.md#4-go-live-checklist-at-the-feed-milestone)), email not verified, no required action after registration; password policy `length(8)`; duplicate emails not allowed (section 6) |
 
 ## 10. Realm as code
 
-The `pixora` realm (clients, roles, mappers, registration and forgot-password settings, SMTP to Mailpit, login theme) is exported to a JSON file in this repo and imported automatically when Keycloak starts (`--import-realm`). Any realm change goes through a pull request like code. Secrets are not stored in the export; they come from environment variables.
+The `pixora` realm (clients, roles, mappers, registration and forgot-password settings, the user profile with the registration fields and their validators, the password policy, SMTP to Mailpit, login theme) is exported to a JSON file in this repo and imported automatically when Keycloak starts (`--import-realm`). Any realm change goes through a pull request like code. Secrets are not stored in the export; they come from environment variables.
 
 ## 11. Later
 
