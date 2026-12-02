@@ -1,5 +1,5 @@
 # Checks the hub: Markdown formatting, links (files and anchors), Mermaid diagrams and the
-# GitHub workflows (actionlint).
+# GitHub workflows (actionlint), and the OpenAPI contracts (Spectral) with the tests of their rules.
 # The same checks run locally with `npm run check`.
 name: docs
 
@@ -45,3 +45,9 @@ jobs:
 
       - name: Workflows
         run: npm run lint:workflows
+
+      - name: Contracts
+        run: npm run lint:contracts
+
+      - name: Contract rules
+        run: npm run test:contracts

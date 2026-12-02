@@ -19,7 +19,16 @@ async function lintFile(file) {
   const dir = await mkdtemp(join(tmpdir(), "pixora-results-"));
   try {
     const output = join(dir, "results.json");
-    const args = ["lint", "--ruleset", ruleset, "--format", "json", "--output", output, file];
+    const args = [
+      "lint",
+      "--ruleset",
+      ruleset,
+      "--format",
+      "json",
+      "--output",
+      output,
+      file,
+    ];
     await run(spectral, args).catch((error) => {
       if (error.code !== 1) throw error;
     });
@@ -127,7 +136,9 @@ test("rejects a path outside /api/v1/", async () => {
 
 test("rejects a property that is not camelCase", async () => {
   const spec = validSpec();
-  const schema = spec.paths["/api/v1/me"].get.responses[200].content["application/json"].schema;
+  const schema =
+    spec.paths["/api/v1/me"].get.responses[200].content["application/json"]
+      .schema;
   schema.properties.user_name = { type: "string" };
   await assertRejected(spec, "pixora-property-camel-case");
 });
@@ -154,13 +165,17 @@ test("rejects an error response without a body", async () => {
 
 test("rejects a problem schema without code", async () => {
   const spec = validSpec();
-  const schema = spec.paths["/api/v1/me"].get.responses[401].content["application/problem+json"].schema;
+  const schema =
+    spec.paths["/api/v1/me"].get.responses[401].content[
+      "application/problem+json"
+    ].schema;
   delete schema.properties.code;
   await assertRejected(spec, "pixora-problem-code");
 });
 
 test("rejects a response without an example", async () => {
   const spec = validSpec();
-  delete spec.paths["/api/v1/me"].get.responses[200].content["application/json"].example;
+  delete spec.paths["/api/v1/me"].get.responses[200].content["application/json"]
+    .example;
   await assertRejected(spec, "pixora-response-example");
 });
