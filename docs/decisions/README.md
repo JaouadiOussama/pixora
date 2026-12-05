@@ -25,5 +25,6 @@ Each important decision is recorded as an ADR: the context, the decision, its co
 | [0019](0019-flyway-database-migrations.md)                           | Flyway for database migrations                                               | Accepted                                                            | 2026-11-06 |
 | [0020](0020-merge-gate.md)                                           | Merge gate: GitHub-enforced, App-based reviews, owner approval for risky PRs | Partly superseded by [0021](0021-agents-merge-without-the-owner.md) | 2026-11-07 |
 | [0021](0021-agents-merge-without-the-owner.md)                       | The team merges its own pull requests; the owner is informed, not a gate     | Accepted                                                            | 2026-12-01 |
+| [0022](0022-tech-lead-approves-ci-changes.md)                        | The Tech Lead approves every change to the CI pipeline                       | Accepted                                                            | 2026-12-05 |
 
 Template: [template.md](template.md).

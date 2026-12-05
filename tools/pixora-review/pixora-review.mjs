@@ -14,7 +14,13 @@ import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-export const ROLES = ["code-reviewer", "security", "dba", "architect"];
+export const ROLES = [
+  "code-reviewer",
+  "security",
+  "dba",
+  "architect",
+  "tech-lead",
+];
 export const VERDICTS = {
   approve: "APPROVE",
   "request-changes": "REQUEST_CHANGES",
@@ -95,6 +101,7 @@ export function buildBody({ role, verdict, text, mode }) {
     security: "Security review",
     dba: "Database review",
     architect: "Architecture review",
+    "tech-lead": "CI review (Tech Lead)",
   }[role];
   const label = {
     approve: "Approved",

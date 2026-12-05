@@ -22,20 +22,20 @@ The repository owner decides what gets built. They are **informed, not a gate**:
 
 ## The team
 
-| Role                     | What they handle                                       | Runtime          | Mention                                                                |
-| ------------------------ | ------------------------------------------------------ | ---------------- | ---------------------------------------------------------------------- |
-| Product Owner            | Stories and acceptance criteria; the owner's requests  | multica-agent    | [@Product Owner](mention://agent/7781fe08-be3d-42b3-a516-6c76da6a6201) |
-| Tech Lead                | Plans, sub-issues, assignments, the board, escalations | multica-agent    | _added at setup_                                                       |
-| Architect                | ADRs and hub docs                                      | multica-agent    | _added at setup_                                                       |
-| Backend Engineer         | Services, gateway, contracts, Compose and CI           | multica-agent    | _added at setup_                                                       |
-| Frontend Engineer        | pixora-web                                             | multica-agent    | _added at setup_                                                       |
-| QA Engineer              | Story acceptance, end-to-end tests, nightly failures   | multica-agent    | _added at setup_                                                       |
-| Senior Backend Engineer  | Backend tasks escalated after two failed reviews       | multica-agent    | _added at setup_                                                       |
-| Senior Frontend Engineer | Frontend tasks escalated after two failed reviews      | multica-agent    | _added at setup_                                                       |
-| Code Reviewer            | Every pull request                                     | multica-reviewer | _added at setup_                                                       |
-| Security Engineer        | Security reviews, threat models, security alerts       | multica-reviewer | _added at setup_                                                       |
-| DBA                      | Migration reviews, schema advice                       | multica-reviewer | _added at setup_                                                       |
-| Owner                    | Approvals                                              | person           | _added at setup_                                                       |
+| Role                     | What they handle                                                                       | Runtime          | Mention                                                                |
+| ------------------------ | -------------------------------------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------- |
+| Product Owner            | Stories and acceptance criteria; the owner's requests                                  | multica-agent    | [@Product Owner](mention://agent/7781fe08-be3d-42b3-a516-6c76da6a6201) |
+| Tech Lead                | Plans, sub-issues, assignments, the board, escalations; approves CI changes and merges | multica-agent    | _added at setup_                                                       |
+| Architect                | ADRs and hub docs                                                                      | multica-agent    | _added at setup_                                                       |
+| Backend Engineer         | Services, gateway, contracts, Compose and CI                                           | multica-agent    | _added at setup_                                                       |
+| Frontend Engineer        | pixora-web                                                                             | multica-agent    | _added at setup_                                                       |
+| QA Engineer              | Story acceptance, end-to-end tests, nightly failures                                   | multica-agent    | _added at setup_                                                       |
+| Senior Backend Engineer  | Backend tasks escalated after two failed reviews                                       | multica-agent    | _added at setup_                                                       |
+| Senior Frontend Engineer | Frontend tasks escalated after two failed reviews                                      | multica-agent    | _added at setup_                                                       |
+| Code Reviewer            | Every pull request                                                                     | multica-reviewer | _added at setup_                                                       |
+| Security Engineer        | Security reviews, threat models, security alerts                                       | multica-reviewer | _added at setup_                                                       |
+| DBA                      | Migration reviews, schema advice                                                       | multica-reviewer | _added at setup_                                                       |
+| Owner                    | Approvals                                                                              | person           | _added at setup_                                                       |
 
 To wake someone, use the exact mention link from the Mention column. A plain `@Name` doesn't notify anyone.
 
@@ -46,6 +46,7 @@ The three reviewers run on their own runtime, which holds the key of the `pixora
 ## How to work here
 
 - **What starts a run.** A run starts when an issue is assigned to you, when you are mentioned, or when a stage of your story's sub-issues finishes. Moving an issue to another column starts nothing, whoever its assignee is. So finish your whole step in the same run (grooming and implementing are one run, for example), and hand over by **assigning** the next person with a comment that says what they should do. To start work on an issue that is already assigned to someone (for example the next stage's sub-issues), run `multica issue rerun <key>`. Never end a run expecting a column change to start the next step.
+- **Three tickets at a time, finish before starting.** At most three sub-issues across the whole team are out of Backlog (Grooming, In progress, In review, Merging or Blocked). The Tech Lead starts a new one only when one reaches Done, and always helps a ticket move forward (review, merge, unblock) before starting another. The team shares one usage limit: a finished ticket is worth more than several half-done ones when the limit hits ([Kanban WIP limits](https://kanban.university/kanban-guide/): stop starting, start finishing).
 - **One run at a time per agent.** Your runs are queued, never parallel: when you start, check the board for what your earlier runs already did (plans, sub-issues, PRs) so you build on it instead of repeating it.
 - **Search with the Explore subagent.** For broad searches of the code or docs (where is X, who calls Y, how do the other services do Z), use the built-in Explore subagent and read only what it points to. On this runtime it runs on Haiku ([`agents/subagents/Explore.md`](https://github.com/JaouadiOussama/pixora/blob/main/agents/subagents/Explore.md)), so searching doesn't spend your own model's tokens.
 - **Each run starts fresh.** Before acting, read the issue, its parent story, every comment, the issue metadata (for example `review_round`) and any linked PR, so you know where the work stands and what was already decided.
