@@ -24,14 +24,14 @@ Every agent works through the owner's GitHub account, so to GitHub an agent _is_
 
 ## 3. Reviews: `pixora-review`
 
-The Code Reviewer, the Security Engineer, the DBA and the Architect submit their verdict with [`pixora-review`](../tools/pixora-review/README.md):
+The Code Reviewer, the Security Engineer, the DBA, the Architect and the Tech Lead (for CI changes) submit their verdict with [`pixora-review`](../tools/pixora-review/README.md):
 
 ```bash
 pixora-review submit --repo pixora-user-service --pr 42 \
   --role code-reviewer --verdict approve --body-file review.md
 ```
 
-- `--role` is `code-reviewer`, `security`, `dba` or `architect`; it is written as a marker on the first line, so the gate knows which role gave which verdict.
+- `--role` is `code-reviewer`, `security`, `dba`, `architect` or `tech-lead`; it is written as a marker on the first line, so the gate knows which role gave which verdict.
 - The verdict is attached to the PR's **current head commit**.
 - **With the `pixora-review` GitHub App** (planned): a real GitHub review from a separate identity, whose key lives under a separate Linux user (`multica-reviewer`) that runs the review agents. Then `PIXORA_MERGE_REQUIRE_APP=true` makes the gate accept App reviews only.
 - **Until the App is installed:** `PIXORA_REVIEW_MODE=comment` posts the same verdict as a PR comment with the reviewed commit, and the gate reads it from there.
@@ -44,19 +44,20 @@ pixora-review submit --repo pixora-user-service --pr 42 \
 | `security`      | changes security code or configuration (any `security` package, `application*.yml`, the hub's `keycloak/**`), upload and photo handling (`media`, `upload` packages), `pom.xml`, `package.json`, Dockerfiles or Compose files, `.github/**`, `.mvn/**`, or the team's rules and tools (`CLAUDE.md`, `.claude/**`, hub `agents/**`, `templates/**`, `tools/**`); or is a `ci` or `build` PR |
 | `dba`           | adds or changes a database migration (`db/migration/**`)                                                                                                                                                                                                                                                                                                                                   |
 | `architect`     | has more than 400 changed lines, is a breaking change (`!` in the title), or changes a contract (hub `contracts/**`)                                                                                                                                                                                                                                                                       |
+| `tech-lead`     | changes the pipeline: `.github/workflows/**`, `.github/actions/**` or the hub's `templates/workflows/**`, or is a `ci` PR ([ADR-0022](decisions/0022-tech-lead-approves-ci-changes.md)). The Tech Lead reviews it when the PR reaches Merging, before running the gate                                                                                                                     |
 
 The latest verdict of each required role on the head commit must be _approve_, and no role may have asked for changes on it. The lists live in [`tools/pixora-merge/policy.mjs`](../tools/pixora-merge/policy.mjs); changing them changes `tools/**`, so it needs the Security Engineer's approval too.
 
 ## 5. What `pixora-merge` checks before merging
 
-| Rule                  | Refused when                                                                                                                                                                                                         |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The PR is mergeable   | It is closed, a draft, targets another branch, has conflicts, or is behind `main`                                                                                                                                    |
-| The title             | It isn't a Conventional Commit ending with the issue key (Dependabot: no key)                                                                                                                                        |
-| The size              | More than 800 changed lines (counted like the `pr-size` check: no lockfiles, snapshots, binaries, generated files)                                                                                                   |
-| The approvals         | A required role hasn't approved the head commit, or any role asked for changes on it                                                                                                                                 |
-| CI on the head commit | A check failed or is still running. **If no CI ran** (Actions unavailable), it runs the repository's full checks itself in a clean worktree (`./mvnw verify`, or `npm ci && npm run check`) and refuses if they fail |
-| `main` is green       | The latest CI on `main` failed, unless the PR is a `fix`                                                                                                                                                             |
+| Rule                  | Refused when                                                                                                                                                                                                                                                                              |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The PR is mergeable   | It is closed, a draft, targets another branch, has conflicts, or is behind `main`                                                                                                                                                                                                         |
+| The title             | It isn't a Conventional Commit ending with the issue key (Dependabot: no key)                                                                                                                                                                                                             |
+| The size              | More than 800 changed lines (counted like the `pr-size` check: no lockfiles, snapshots, binaries, generated files)                                                                                                                                                                        |
+| The approvals         | A required role hasn't approved the head commit, or any role asked for changes on it                                                                                                                                                                                                      |
+| CI on the head commit | A check failed or is still running. **If no CI ran** (Actions unavailable, or GitHub didn't start the jobs: "The job was not started because…"), it runs the repository's full checks itself in a clean worktree (`./mvnw verify`, or `npm ci && npm run check`) and refuses if they fail |
+| `main` is green       | The latest CI on `main` failed, unless the PR is a `fix`                                                                                                                                                                                                                                  |
 
 If every rule holds it squash-merges with `--match-head-commit`, so a commit pushed after the review can't slip in, and posts its report on the PR. If not, it posts the reasons and merges nothing; the Tech Lead routes the PR to whoever can fix each reason.
 

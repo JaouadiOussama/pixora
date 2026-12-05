@@ -7,7 +7,7 @@ pixora-review submit --repo pixora-user-service --pr 42 \
   --role code-reviewer --verdict approve --body-file review.md
 ```
 
-- `--role`: `code-reviewer`, `security`, `dba` or `architect` (the second approval [pixora-merge](../pixora-merge/README.md) asks for on large PRs, breaking changes, contracts and ADRs). `--verdict`: `approve`, `request-changes` or `comment`.
+- `--role`: `code-reviewer`, `security`, `dba`, `architect` or `tech-lead` (CI changes, [ADR-0022](../../docs/decisions/0022-tech-lead-approves-ci-changes.md)) (the second approval [pixora-merge](../pixora-merge/README.md) asks for on large PRs, breaking changes, contracts and ADRs). `--verdict`: `approve`, `request-changes` or `comment`.
 - The body's first line is a marker the merge gate reads: `<!-- pixora-review role=code-reviewer verdict=approve -->`.
 - The review is attached to the PR's **current head commit**, so a later push voids it.
 - `--dry-run` prints what would be sent, without calling GitHub.

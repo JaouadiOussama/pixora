@@ -1,4 +1,4 @@
-# 0022. Technology versions pin the minor line; patch updates follow it
+# 0023. Technology versions pin the minor line; patch updates follow it
 
 - Status: Accepted
 - Date: 2026-12-02

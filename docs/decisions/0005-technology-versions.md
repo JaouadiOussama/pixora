@@ -1,6 +1,6 @@
 # 0005. Technology versions
 
-- Status: Accepted
+- Status: Accepted; version lines amended by [0023](0023-versions-pin-the-minor-line.md)
 - Date: 2026-10-29
 
 ## Context

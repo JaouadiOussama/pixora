@@ -18,7 +18,7 @@ One file per agent. Each file says **who the agent is and where its job stops**;
 | Security Engineer        | [security-engineer.md](security-engineer.md)               | Opus 5.5   | High     | multica-reviewer | security-review, spring-backend, angular-frontend, contract-first                                    |
 | DBA                      | [dba.md](dba.md)                                           | Sonnet 5.5 | High     | multica-reviewer | postgres-flyway, spring-backend                                                                      |
 
-Thinking is never below High. The step-up rules for models (more review rounds, CI failures, missed bugs) are in the project's team decisions; when a role changes model, change it here too.
+Thinking is never below High. Haiku is used only for searching: the runtime replaces Claude Code's built-in Explore subagent, which otherwise runs on Opus with a subscription, by [`../subagents/Explore.md`](../subagents/Explore.md) on Haiku (installed in the runtime user's `~/.claude/agents/`). No role runs on Haiku: a weaker plan, implementation or review costs a rework cycle, which spends more than it saves. This follows the [Claude Code cost guide](https://code.claude.com/docs/en/costs) ("Reserve Opus for complex architectural decisions"; `model: haiku` for simple subagent tasks) and the [subagent docs](https://code.claude.com/docs/en/sub-agents) (a user subagent named `Explore` overrides the built-in one). The step-up rules for models (more review rounds, CI failures, missed bugs) are in the project's team decisions; when a role changes model, change it here too.
 
 ## Loading a role into Multica
 
