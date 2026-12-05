@@ -10,6 +10,12 @@
   "registrationEmailAsUsername": false,
   "editUsernameAllowed": false,
   "ssoSessionIdleTimeout": 1800,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 5,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "maxDeltaTimeSeconds": 43200,
   "roles": {
     "realm": [
       {
@@ -17,19 +23,11 @@
         "description": "A signed-in Pixora member"
       },
       {
-        "name": "offline_access",
-        "description": "${role_offline-access}"
-      },
-      {
-        "name": "uma_authorization",
-        "description": "${role_uma_authorization}"
-      },
-      {
         "name": "default-roles-pixora",
         "description": "Roles every new user gets",
         "composite": true,
         "composites": {
-          "realm": ["user", "offline_access", "uma_authorization"]
+          "realm": ["user"]
         }
       }
     ]
@@ -69,7 +67,16 @@
             "introspection.token.claim": "true"
           }
         }
-      ]
+      ],
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "optionalClientScopes": ["address", "phone", "microprofile-jwt"]
     }
   ]
 }

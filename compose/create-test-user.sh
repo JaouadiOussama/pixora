@@ -15,6 +15,7 @@ if [ -z "${TEST_USER_PASSWORD:-}" ]; then
   read -r -s -p "Password for $username: " TEST_USER_PASSWORD
   echo
 fi
+export TEST_USER_PASSWORD
 [ -n "$TEST_USER_PASSWORD" ] || { echo "The password must not be empty" >&2; exit 1; }
 
 if [ -z "${KEYCLOAK_ADMIN_PASSWORD:-}" ] && [ -f .env ]; then
@@ -22,13 +23,17 @@ if [ -z "${KEYCLOAK_ADMIN_PASSWORD:-}" ] && [ -f .env ]; then
 fi
 base=http://keycloak.localhost:8180
 
-token=$(jq -n --arg u "${KEYCLOAK_ADMIN_USER:-admin}" --arg p "${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD or create compose/.env}" \
-  '"client_id=admin-cli&grant_type=password&username=\($u|@uri)&password=\($p|@uri)"' -r |
+# Secrets are read from the environment inside jq and sent on stdin or a file descriptor,
+# so they never appear in a process's arguments.
+export KEYCLOAK_ADMIN_PASSWORD="${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD or fill in compose/.env}"
+export KEYCLOAK_ADMIN_USER="${KEYCLOAK_ADMIN_USER:-admin}"
+
+token=$(jq -nr '"client_id=admin-cli&grant_type=password&username=\($ENV.KEYCLOAK_ADMIN_USER|@uri)&password=\($ENV.KEYCLOAK_ADMIN_PASSWORD|@uri)"' |
   curl -sf "$base/realms/master/protocol/openid-connect/token" -d @- | jq -r .access_token)
 
-jq -n --arg u "$username" --arg e "$email" --arg p "$TEST_USER_PASSWORD" \
+jq -n --arg u "$username" --arg e "$email" \
   '{username: $u, email: $e, firstName: "Test", lastName: "User", enabled: true, emailVerified: true,
-    credentials: [{type: "password", value: $p, temporary: false}]}' |
-  curl -sS --fail-with-body -X POST "$base/admin/realms/pixora/users" -H "Authorization: Bearer $token" \
+    credentials: [{type: "password", value: $ENV.TEST_USER_PASSWORD, temporary: false}]}' |
+  curl -sS --fail-with-body -X POST "$base/admin/realms/pixora/users" -H @<(printf 'Authorization: Bearer %s' "$token") \
     -H 'Content-Type: application/json' -d @-
 echo "Created $username <$email> in realm pixora"

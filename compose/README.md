@@ -14,11 +14,14 @@ Ports 3000 and 8080 stay free for the other tools on the dev laptop. The gateway
 
 ```bash
 cd compose
-cp .env.example .env          # then replace every CHANGE_ME; .env is git-ignored
-docker compose up -d --wait   # starts the stack and waits until it is healthy
+cp -n .env.example .env                  # .env is git-ignored; -n never overwrites a filled-in one
+# fill in every empty value in .env, for example with `openssl rand -hex 16`
+docker compose up -d --wait           # refuses to start while a secret is missing; waits until healthy
 docker compose down           # stops it, keeps the data
 docker compose down -v        # stops it and deletes the data (the realm is imported again on the next start)
 ```
+
+`--import-realm` skips a realm that already exists, so a change to `keycloak/pixora-realm.json` only applies after `docker compose down -v`. The scripts need `jq`, `curl` and `openssl`.
 
 ## One issuer URL
 

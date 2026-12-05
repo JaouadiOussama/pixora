@@ -1,5 +1,5 @@
 # Pixora dev stack: PostgreSQL, Redis and Keycloak with the `pixora` realm imported.
-# Start: cp .env.example .env, fill in the values, then `docker compose up -d --wait`.
+# Start: copy .env.example to .env, fill in every value (compose refuses to start while one is missing), then `docker compose up -d --wait`.
 name: pixora
 
 services:
@@ -7,15 +7,15 @@ services:
     image: postgres:18.7-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_ADMIN_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
-      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in compose/.env}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in compose/.env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER}"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -26,7 +26,7 @@ services:
       [
         "redis-server",
         "--requirepass",
-        "${REDIS_PASSWORD}",
+        "${REDIS_PASSWORD:?set REDIS_PASSWORD in compose/.env}",
         "--save",
         "",
         "--appendonly",
@@ -38,13 +38,13 @@ services:
       test:
         [
           "CMD-SHELL",
-          "REDISCLI_AUTH=$${REDIS_PASSWORD} redis-cli ping | grep -q PONG",
+          "REDISCLI_AUTH=$${REDIS_PASSWORD:?set REDIS_PASSWORD in compose/.env} redis-cli ping | grep -q PONG",
         ]
       interval: 5s
       timeout: 3s
       retries: 10
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in compose/.env}
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
@@ -54,17 +54,17 @@ services:
         condition: service_healthy
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER}
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in compose/.env}
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
-      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in compose/.env}
       # One issuer for the browser and the gateway: http://keycloak.localhost:8180/realms/pixora
       KC_HOSTNAME: http://keycloak.localhost:8180
       KC_HTTP_PORT: "8180"
       KC_HEALTH_ENABLED: "true"
-      # Imported into the realm file as ${PIXORA_BFF_SECRET}, so no secret is committed.
-      PIXORA_BFF_SECRET: ${PIXORA_BFF_SECRET}
+      # Imported into the realm file as ${PIXORA_BFF_SECRET:?set PIXORA_BFF_SECRET in compose/.env}, so no secret is committed.
+      PIXORA_BFF_SECRET: ${PIXORA_BFF_SECRET:?set PIXORA_BFF_SECRET in compose/.env}
     ports:
       - "127.0.0.1:8180:8180"
     volumes:

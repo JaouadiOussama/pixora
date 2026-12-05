@@ -66,6 +66,8 @@ realm_is() { test "$(jq -r ".$1" <<<"$realm")" = "$2"; }
 check "email login allowed (AC2)" realm_is loginWithEmailAllowed true
 check "duplicate emails not allowed (AC2)" realm_is duplicateEmailsAllowed false
 check "SSO idle timeout is 30 minutes (AC8)" realm_is ssoSessionIdleTimeout 1800
+check "brute-force protection is on (temporary lockout)" test \
+  "$(jq -c '[.bruteForceProtected, .permanentLockout]' <<<"$realm")" = '[true,false]'
 check "registration is off" realm_is registrationAllowed false
 check "forgot password is off" realm_is resetPasswordAllowed false
 
@@ -89,6 +91,10 @@ check "pixora-bff has the exact gateway redirect URI" client_is .redirectUris '[
 check "pixora-bff adds the pixora-api audience" client_is \
   '[.protocolMappers[] | select(.protocolMapper == "oidc-audience-mapper") | .config["included.custom.audience"]]' '["pixora-api"]'
 client_id=$(jq -r .id <<<"$client")
+# Keycloak adds offline_access to the default role on import whatever the file says, so the
+# client must not be able to ask for offline tokens (they ignore the 30-minute idle timeout, AC8).
+no_offline_scope() { ! { api "$admin/clients/$client_id/default-client-scopes"; api "$admin/clients/$client_id/optional-client-scopes"; } | grep -q offline_access; }
+check "pixora-bff cannot request offline_access" no_offline_scope
 check "pixora-bff secret comes from PIXORA_BFF_SECRET" test \
   "$(api "$admin/clients/$client_id/client-secret" | jq -r .value)" = "$PIXORA_BFF_SECRET"
 check "the realm file holds no literal secret" grep -q '"secret": "\${PIXORA_BFF_SECRET}"' ../keycloak/pixora-realm.json
