@@ -95,7 +95,7 @@ Keycloak, with the gateway acting as a **BFF**. Tokens never reach the browser. 
 
 ## 7. Technology versions
 
-Java 25 LTS (virtual threads), Spring Boot 4.1.2 for the services (Spring MVC on virtual threads, Flyway migrations: [ADR-0019](decisions/0019-flyway-database-migrations.md)), Spring Boot 4.0.9 + Spring Cloud 2025.1.4 for the gateway (until Spring Cloud 2026.0 is GA; reactive, on WebFlux: [ADR-0018](decisions/0018-reactive-gateway-webflux.md)), Angular 22.2.4, Node 26 LTS. Infrastructure images are pinned to their latest stable versions when the Compose file is written. Decision: [ADR-0005](decisions/0005-technology-versions.md).
+Java 25 LTS (virtual threads), Spring Boot 4.1.x for the services (Spring MVC on virtual threads, Flyway migrations: [ADR-0019](decisions/0019-flyway-database-migrations.md)), Spring Boot 4.0.x + Spring Cloud 2025.1.x for the gateway (until Spring Cloud 2026.0 is GA; reactive, on WebFlux: [ADR-0018](decisions/0018-reactive-gateway-webflux.md)), Angular 22.2.x, Node 26 LTS. Patch updates within these lines need no decision; a minor or major update needs an ADR. The exact versions are in each repository's build file. Infrastructure images are pinned to their latest stable versions when the Compose file is written. Decisions: [ADR-0005](decisions/0005-technology-versions.md), [ADR-0023](decisions/0023-versions-pin-the-minor-line.md).
 
 ## 8. Local environment notes
 
