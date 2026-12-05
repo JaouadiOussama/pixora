@@ -29,6 +29,12 @@ const SECURITY_PATHS = [
   /^templates\//, // starting files of every repo (hub)
   /^tools\//, // the team's tools, this gate included (hub)
 ];
+// The pipeline itself: the Tech Lead owns it and approves every change to it (ADR-0022).
+const CI_PATHS = [
+  /^\.github\/workflows\//,
+  /^\.github\/actions\//,
+  /^templates\/workflows\//, // the ci.yml every repository copies (hub)
+];
 const MIGRATION_PATHS = [/(^|\/)db\/migration\//];
 // The Architect writes ADRs, so docs/decisions/ is not here: an author never approves its own work.
 const ARCHITECTURE_PATHS = [/^contracts\//];
@@ -45,6 +51,10 @@ export function requiredRoles({ title, files, lines }) {
   if (securityFile) roles.set("security", `changes ${securityFile}`);
   else if (type === "ci" || type === "build")
     roles.set("security", `a ${type} change`);
+
+  const ciFile = hit(CI_PATHS);
+  if (ciFile) roles.set("tech-lead", `changes ${ciFile}`);
+  else if (type === "ci") roles.set("tech-lead", "a ci change");
 
   const migration = hit(MIGRATION_PATHS);
   if (migration) roles.set("dba", `adds or changes ${migration}`);

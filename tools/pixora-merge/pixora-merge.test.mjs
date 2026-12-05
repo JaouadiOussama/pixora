@@ -117,7 +117,22 @@ test("security, DBA and architect are required for their areas", () => {
   assert.deepEqual(roles([".github/workflows/ci.yml"]), [
     "code-reviewer",
     "security",
+    "tech-lead",
   ]);
+  assert.deepEqual(
+    roles([".github/dependabot.yml"]),
+    ["code-reviewer", "security"],
+    "only the pipeline (workflows, actions) needs the Tech Lead",
+  );
+  assert.deepEqual(roles(["templates/workflows/ci.service.yml"]), [
+    "code-reviewer",
+    "security",
+    "tech-lead",
+  ]);
+  assert.deepEqual(
+    roles(["scripts/check.sh"], { title: "ci: run the check script (PIX-1)" }),
+    ["code-reviewer", "security", "tech-lead"],
+  );
   assert.deepEqual(roles(["agents/skills/plan-task/SKILL.md"]), [
     "code-reviewer",
     "security",
