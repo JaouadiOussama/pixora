@@ -67,7 +67,8 @@ export function generatedPaths(dir, sha, paths) {
   try {
     const env = { ...process.env, GIT_INDEX_FILE: join(tmp, "index") };
     sh("git", ["-C", dir, "read-tree", sha], { env });
-    const out = sh(
+    // Not sh(): its trim() would cut leading whitespace from the first path of the -z output.
+    const out = execFileSync(
       "git",
       [
         "-C",
@@ -78,7 +79,12 @@ export function generatedPaths(dir, sha, paths) {
         "--stdin",
         "linguist-generated",
       ],
-      { env, input: paths.join("\0") },
+      {
+        env,
+        input: paths.join("\0"),
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      },
     );
     const fields = out.split("\0");
     const generated = new Set();

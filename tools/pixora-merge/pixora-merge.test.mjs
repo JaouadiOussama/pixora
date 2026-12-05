@@ -1,13 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import {
-  mkdtempSync,
-  mkdirSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -333,17 +327,25 @@ test("a .gitattributes added by the PR itself excludes its generated files", () 
     writeFileSync(join(dir, "mvnw"), "#!/bin/sh\n");
     writeFileSync(join(dir, ".mvn/wrapper/maven-wrapper.properties"), "a=b\n");
     writeFileSync(join(dir, "App.java"), "class App {}\n");
+    writeFileSync(join(dir, " spaced.txt"), "x\n");
     writeFileSync(
       join(dir, ".gitattributes"),
-      "mvnw linguist-generated\n.mvn/wrapper/** linguist-generated\n",
+      "mvnw linguist-generated\n.mvn/wrapper/** linguist-generated\n*spaced.txt linguist-generated\n",
     );
     git("add", "-A");
     git("commit", "--quiet", "-m", "pr");
     const head = git("rev-parse", "HEAD");
     git("checkout", "--quiet", "main");
 
-    const paths = ["mvnw", ".mvn/wrapper/maven-wrapper.properties", "App.java"];
+    // The first path starts with a space: the lookup must not trim it.
+    const paths = [
+      " spaced.txt",
+      "mvnw",
+      ".mvn/wrapper/maven-wrapper.properties",
+      "App.java",
+    ];
     assert.deepEqual([...generatedPaths(dir, head, paths)].sort(), [
+      " spaced.txt",
       ".mvn/wrapper/maven-wrapper.properties",
       "mvnw",
     ]);
