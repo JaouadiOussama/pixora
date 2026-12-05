@@ -1,0 +1,83 @@
+# The Pixora API conventions (docs/conventions.md section 4) as Spectral rules.
+# `npm run lint:contracts` runs them and contracts/ruleset.test.mjs tests each one.
+extends: spectral:oas
+
+rules:
+  # Every operation has an operationId: the generated Angular client and the contract tests use it.
+  operation-operationId: error
+
+  pixora-path-api-v1:
+    description: Public paths start with /api/v1/ (conventions 4.2).
+    message: "{{property}} must start with /api/v1/."
+    severity: error
+    given: $.paths[*]~
+    then:
+      function: pattern
+      functionOptions:
+        match: "^/api/v1/"
+
+  pixora-property-camel-case:
+    description: JSON field names are camelCase (conventions 4.3).
+    message: "{{property}} must be camelCase."
+    severity: error
+    given: $..properties[*]~
+    then:
+      function: casing
+      functionOptions:
+        type: camel
+
+  pixora-error-problem-json:
+    description: Every 4xx and 5xx response, including the 4XX, 5XX and default keys, is application/problem+json (conventions 4.5).
+    message: "Error responses must have an application/problem+json body and no other media type."
+    severity: error
+    given:
+      - $.paths[*][*].responses[?(@property >= 400)]
+      - $.paths[*][*].responses['4XX','5XX','default']
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          required: [content]
+          properties:
+            content:
+              type: object
+              required: [application/problem+json]
+              properties:
+                application/problem+json: {}
+              additionalProperties: false
+
+  pixora-problem-code:
+    description: A problem schema defines code and requires it (conventions 4.5).
+    message: "The problem schema must define code and list it in required."
+    severity: error
+    given:
+      - $.paths[*][*].responses[?(@property >= 400)].content['application/problem+json'].schema
+      - $.paths[*][*].responses['4XX','5XX','default'].content['application/problem+json'].schema
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          required: [required, properties]
+          properties:
+            required:
+              type: array
+              contains:
+                const: code
+            properties:
+              type: object
+              required: [code]
+
+  pixora-response-example:
+    description: Every response body has an example (contract-first skill).
+    message: "Add an example or examples to this response body."
+    severity: error
+    given: $.paths[*][*].responses[*].content[*]
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          anyOf:
+            - required: [example]
+            - required: [examples]

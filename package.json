@@ -1,7 +1,10 @@
 {
   "name": "pixora-hub",
   "private": true,
-  "description": "Checks for the Pixora hub: Markdown formatting, links, diagrams, GitHub workflows and the team's tools.",
+  "scarfSettings": {
+    "enabled": false
+  },
+  "description": "Checks for the Pixora hub: Markdown formatting, links, diagrams, GitHub workflows, API contracts and the team's tools.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -12,11 +15,14 @@
     "format:check": "prettier --check .",
     "lint:links": "docker run --rm --init -v \"$PWD:/input:ro\" -w /input lycheeverse/lychee:0.24.2@sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d --offline --include-fragments --no-progress --scheme file --root-dir /input --exclude-path node_modules '**/*.md'",
     "lint:diagrams": "node scripts/check-diagrams.mjs",
-    "check": "npm run format:check && npm run lint:links && npm run lint:diagrams && npm run lint:workflows && npm run test:tools",
+    "check": "npm run format:check && npm run lint:links && npm run lint:diagrams && npm run lint:workflows && npm run lint:contracts && npm run test:contracts && npm run test:tools",
+    "lint:contracts": "spectral lint --ruleset contracts/.spectral.yaml --fail-severity warn 'contracts/openapi/*.yaml'",
     "lint:workflows": "docker run --rm -v \"$PWD:/repo:ro\" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 .github/workflows/*.yml templates/workflows/*.yml",
+    "test:contracts": "node --test contracts/",
     "test:tools": "node --test tools/"
   },
   "devDependencies": {
+    "@stoplight/spectral-cli": "6.17.1",
     "prettier": "3.9.10",
     "puppeteer-core": "25.16.0"
   }
