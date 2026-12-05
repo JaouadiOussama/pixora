@@ -4,7 +4,7 @@ What runs on every pull request and every push to `main`, in every Pixora reposi
 
 ## 1. One set of checks, kept in the hub
 
-The checks are **reusable workflows** in this hub's `.github/workflows/`. Each repository has one small `ci.yml`, copied from `templates/workflows/`, that calls them. A check changes once, here, through a PR the Security Engineer also approves, and every repository runs the new version on its next run.
+The checks are **reusable workflows** in this hub's `.github/workflows/`. Each repository has one small `ci.yml`, copied from `templates/workflows/`, that calls them. A check changes once, here, through a PR the Security Engineer and the Tech Lead also approve ([ADR-0022](decisions/0022-tech-lead-approves-ci-changes.md)), and every repository runs the new version on its next run.
 
 | Reusable workflow | Jobs                                       | What it checks                                                                                                                                                                                                        | Used by                      |
 | ----------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |

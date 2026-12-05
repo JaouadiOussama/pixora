@@ -22,20 +22,20 @@ The repository owner decides what gets built. They are **informed, not a gate**:
 
 ## The team
 
-| Role                     | What they handle                                       | Runtime          | Mention                                                                |
-| ------------------------ | ------------------------------------------------------ | ---------------- | ---------------------------------------------------------------------- |
-| Product Owner            | Stories and acceptance criteria; the owner's requests  | multica-agent    | [@Product Owner](mention://agent/7781fe08-be3d-42b3-a516-6c76da6a6201) |
-| Tech Lead                | Plans, sub-issues, assignments, the board, escalations | multica-agent    | _added at setup_                                                       |
-| Architect                | ADRs and hub docs                                      | multica-agent    | _added at setup_                                                       |
-| Backend Engineer         | Services, gateway, contracts, Compose and CI           | multica-agent    | _added at setup_                                                       |
-| Frontend Engineer        | pixora-web                                             | multica-agent    | _added at setup_                                                       |
-| QA Engineer              | Story acceptance, end-to-end tests, nightly failures   | multica-agent    | _added at setup_                                                       |
-| Senior Backend Engineer  | Backend tasks escalated after two failed reviews       | multica-agent    | _added at setup_                                                       |
-| Senior Frontend Engineer | Frontend tasks escalated after two failed reviews      | multica-agent    | _added at setup_                                                       |
-| Code Reviewer            | Every pull request                                     | multica-reviewer | _added at setup_                                                       |
-| Security Engineer        | Security reviews, threat models, security alerts       | multica-reviewer | _added at setup_                                                       |
-| DBA                      | Migration reviews, schema advice                       | multica-reviewer | _added at setup_                                                       |
-| Owner                    | Approvals                                              | person           | _added at setup_                                                       |
+| Role                     | What they handle                                                                       | Runtime          | Mention                                                                |
+| ------------------------ | -------------------------------------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------- |
+| Product Owner            | Stories and acceptance criteria; the owner's requests                                  | multica-agent    | [@Product Owner](mention://agent/7781fe08-be3d-42b3-a516-6c76da6a6201) |
+| Tech Lead                | Plans, sub-issues, assignments, the board, escalations; approves CI changes and merges | multica-agent    | _added at setup_                                                       |
+| Architect                | ADRs and hub docs                                                                      | multica-agent    | _added at setup_                                                       |
+| Backend Engineer         | Services, gateway, contracts, Compose and CI                                           | multica-agent    | _added at setup_                                                       |
+| Frontend Engineer        | pixora-web                                                                             | multica-agent    | _added at setup_                                                       |
+| QA Engineer              | Story acceptance, end-to-end tests, nightly failures                                   | multica-agent    | _added at setup_                                                       |
+| Senior Backend Engineer  | Backend tasks escalated after two failed reviews                                       | multica-agent    | _added at setup_                                                       |
+| Senior Frontend Engineer | Frontend tasks escalated after two failed reviews                                      | multica-agent    | _added at setup_                                                       |
+| Code Reviewer            | Every pull request                                                                     | multica-reviewer | _added at setup_                                                       |
+| Security Engineer        | Security reviews, threat models, security alerts                                       | multica-reviewer | _added at setup_                                                       |
+| DBA                      | Migration reviews, schema advice                                                       | multica-reviewer | _added at setup_                                                       |
+| Owner                    | Approvals                                                                              | person           | _added at setup_                                                       |
 
 To wake someone, use the exact mention link from the Mention column. A plain `@Name` doesn't notify anyone.
 
