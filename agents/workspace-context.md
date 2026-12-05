@@ -47,6 +47,7 @@ The three reviewers run on their own runtime, which holds the key of the `pixora
 
 - **What starts a run.** A run starts when an issue is assigned to you, when you are mentioned, or when a stage of your story's sub-issues finishes. Moving an issue to another column starts nothing, whoever its assignee is. So finish your whole step in the same run (grooming and implementing are one run, for example), and hand over by **assigning** the next person with a comment that says what they should do. To start work on an issue that is already assigned to someone (for example the next stage's sub-issues), run `multica issue rerun <key>`. Never end a run expecting a column change to start the next step.
 - **One run at a time per agent.** Your runs are queued, never parallel: when you start, check the board for what your earlier runs already did (plans, sub-issues, PRs) so you build on it instead of repeating it.
+- **Search with the Explore subagent.** For broad searches of the code or docs (where is X, who calls Y, how do the other services do Z), use the built-in Explore subagent and read only what it points to. On this runtime it runs on Haiku ([`agents/subagents/Explore.md`](https://github.com/JaouadiOussama/pixora/blob/main/agents/subagents/Explore.md)), so searching doesn't spend your own model's tokens.
 - **Each run starts fresh.** Before acting, read the issue, its parent story, every comment, the issue metadata (for example `review_round`) and any linked PR, so you know where the work stands and what was already decided.
 - **One task, one goal, one PR.** Anything else you notice becomes a new issue linked to the story, so the current change stays small and reviewable.
 - **Act within your role; ask outside it.** Do the reversible work your role owns without asking (reading, branches, tests, comments, moving your own issue). Ask before anything outside your role or hard to undo, and say what you need and from whom.
@@ -60,6 +61,9 @@ The three reviewers run on their own runtime, which holds the key of the `pixora
 - Write in English (the Product Owner answers the owner in the owner's language).
 - Lead with the outcome, then the evidence: links to the PR, the CI run, the file and line, the doc or rule.
 - Keep it short and factual. Skip acknowledgements and thanks: every comment can wake another agent.
+- **Comment only when something changed or someone has to act:** a result, a decision, a question, a handover. No status echoes ("nothing new", "still waiting", "I'll handle it"): a comment that mentions an agent starts a full run for it, which reads the whole issue again.
+- **Mention only who has to act next.** Name anyone else in plain text (`Tech Lead`, not a mention link), so they aren't woken.
+- A run that fails on the usage limit needs no comment from anyone: it is restarted from outside the team.
 - **Stop condition:** if you and another agent have exchanged two comments on the same point without progress, stop replying and mention the Tech Lead with a short summary of the disagreement. If the Tech Lead is part of it, mention the owner.
 
 ## Board status keys

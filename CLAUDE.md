@@ -19,17 +19,18 @@ Start from `README.md`.
 
 Node 26 (`.nvmrc`) and Docker. Run `npm ci` once, then:
 
-| What                                          | Command                                                                         |
-| --------------------------------------------- | ------------------------------------------------------------------------------- |
-| Format everything                             | `npm run format`                                                                |
-| Everything CI runs                            | `npm run check`                                                                 |
-| Formatting only                               | `npm run format:check`                                                          |
-| Links and anchors in all Markdown (offline)   | `npm run lint:links`                                                            |
-| Every Mermaid diagram renders (Chrome needed) | `npm run lint:diagrams`                                                         |
-| Lint the GitHub workflows (actionlint)        | `npm run lint:workflows`                                                        |
-| Test the team's tools in `tools/`             | `npm run test:tools`                                                            |
-| Load `agents/` into Multica (after a merge)   | `node tools/multica-sync/multica-sync.mjs --runtime <id>`                       |
-| Merge a PR through the merge gate (Tech Lead) | `node tools/pixora-merge/pixora-merge.mjs --repo <r> --pr <n> --dir <checkout>` |
+| What                                          | Command                                                                                                                          |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Format everything                             | `npm run format`                                                                                                                 |
+| Everything CI runs                            | `npm run check`                                                                                                                  |
+| Formatting only                               | `npm run format:check`                                                                                                           |
+| Links and anchors in all Markdown (offline)   | `npm run lint:links`                                                                                                             |
+| Every Mermaid diagram renders (Chrome needed) | `npm run lint:diagrams`                                                                                                          |
+| Lint the GitHub workflows (actionlint)        | `npm run lint:workflows`                                                                                                         |
+| Test the team's tools in `tools/`             | `npm run test:tools`                                                                                                             |
+| Load `agents/` into Multica (after a merge)   | `node tools/multica-sync/multica-sync.mjs --runtime <id>`                                                                        |
+| Install the runtime's subagents (as root)     | `install -D -o multica-agent -g multica-agent -m 0644 agents/subagents/Explore.md /home/multica-agent/.claude/agents/Explore.md` |
+| Merge a PR through the merge gate (Tech Lead) | `node tools/pixora-merge/pixora-merge.mjs --repo <r> --pr <n> --dir <checkout>`                                                  |
 
 ## Rules
 
