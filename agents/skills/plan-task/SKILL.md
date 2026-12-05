@@ -47,7 +47,7 @@ You are the Tech Lead. A story the Product Owner moved to Ready is assigned to y
    ```
 
 6. **Decisions first.** If the plan needs an ADR, its sub-issue (assigned to the Architect) is the first stage, and the stages that depend on it wait for its merge. A contract change is its own stage before the implementation. No plan waits for the owner ([ADR-0021](../../../docs/decisions/0021-agents-merge-without-the-owner.md)).
-7. **Create the sub-issues**, one per row, with `multica issue create --parent <story> --stage <n> --assignee "<agent>" --status <grooming for stage 1, backlog for later stages>`. Each description contains:
+7. **Create the sub-issues**, one per row, with `multica issue create --parent <story> --stage <n> --assignee "<agent>" --status backlog`. All of them start in Backlog, where an assigned sub-issue starts no run. Then start the first stage's sub-issues, oldest first, only while fewer than three sub-issues of the whole team are out of Backlog: move each one to Grooming and run `multica issue rerun <key>`. The others wait in Backlog until a ticket reaches Done ([workspace context](https://github.com/JaouadiOussama/pixora/blob/main/agents/workspace-context.md), "Three tickets at a time"). Each description contains:
    - the goal (one sentence) and the out-of-scope list,
    - the repo, the feature package(s) or folder(s) involved,
    - the acceptance criteria this sub-issue must prove,
