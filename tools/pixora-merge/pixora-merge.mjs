@@ -56,6 +56,46 @@ const ghJson = (path) =>
   JSON.parse(gh("api", "--paginate", "--slurp", path)).flat();
 const git = (dir, ...args) => sh("git", ["-C", dir, ...args]);
 
+/**
+ * The paths marked `linguist-generated` in the `.gitattributes` of commit `sha`, not of the
+ * checkout in `dir` (which is on main, so it misses a `.gitattributes` the PR adds or changes).
+ * `git check-attr --source` needs git 2.40, so the commit is loaded into a throwaway index and
+ * read with `--cached`.
+ */
+export function generatedPaths(dir, sha, paths) {
+  const tmp = mkdtempSync(join(tmpdir(), "pixora-merge-attr-"));
+  try {
+    const env = { ...process.env, GIT_INDEX_FILE: join(tmp, "index") };
+    sh("git", ["-C", dir, "read-tree", sha], { env });
+    // Not sh(): its trim() would cut leading whitespace from the first path of the -z output.
+    const out = execFileSync(
+      "git",
+      [
+        "-C",
+        dir,
+        "check-attr",
+        "--cached",
+        "-z",
+        "--stdin",
+        "linguist-generated",
+      ],
+      {
+        env,
+        input: paths.join("\0"),
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      },
+    );
+    const fields = out.split("\0");
+    const generated = new Set();
+    for (let i = 0; i + 2 < fields.length; i += 3)
+      if (["set", "true"].includes(fields[i + 2])) generated.add(fields[i]);
+    return generated;
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 /** Lines added + deleted, counted like the pr-size CI check (no binaries, lockfiles, snapshots, generated files). */
 export function countLines(numstat, isGenerated) {
   let total = 0;
@@ -249,11 +289,15 @@ export async function main(argv = process.argv.slice(2), log = console.log) {
     .split("\n")
     .filter(Boolean);
   const numstat = git(opts.dir, "diff", "--numstat", `${base}...${headSha}`);
-  const lines = countLines(numstat, (path) =>
-    /: linguist-generated: (set|true)$/.test(
-      git(opts.dir, "check-attr", "linguist-generated", "--", path),
-    ),
+  const generated = generatedPaths(
+    opts.dir,
+    headSha,
+    numstat
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split("\t")[2]),
   );
+  const lines = countLines(numstat, (path) => generated.has(path));
 
   const pr = {
     state: raw.state,
