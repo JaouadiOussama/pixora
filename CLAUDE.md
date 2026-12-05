@@ -20,20 +20,20 @@ Start from `README.md`.
 
 Node 26 (`.nvmrc`), Docker, and `jq`, `curl` and `openssl` for the scripts in `compose/`. Run `npm ci` once, then:
 
-| What                                              | Command                                                                                                                          |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Format everything                                 | `npm run format`                                                                                                                 |
-| Everything CI runs                                | `npm run check`                                                                                                                  |
-| Formatting only                                   | `npm run format:check`                                                                                                           |
-| Links and anchors in all Markdown (offline)       | `npm run lint:links`                                                                                                             |
-| Every Mermaid diagram renders (Chrome needed)     | `npm run lint:diagrams`                                                                                                          |
-| Lint the GitHub workflows (actionlint)            | `npm run lint:workflows`                                                                                                         |
-| Test the team's tools in `tools/`                 | `npm run test:tools`                                                                                                             |
-| Load `agents/` into Multica (after a merge)       | `node tools/multica-sync/multica-sync.mjs --runtime <id>`                                                                        |
-| Install the runtime's subagents (as root)         | `install -D -o multica-agent -g multica-agent -m 0644 agents/subagents/Explore.md /home/multica-agent/.claude/agents/Explore.md` |
-| Start the dev stack (PostgreSQL, Redis, Keycloak) | `cd compose && cp -n .env.example .env`, fill in every empty value in `.env`, then `docker compose up -d --wait`                 |
-| Check the stack and the realm in `keycloak/`      | `compose/smoke.sh` (stop the dev stack first; same ports)                                                                        |
-| Merge a PR through the merge gate (Tech Lead)     | `node tools/pixora-merge/pixora-merge.mjs --repo <r> --pr <n> --dir <checkout>`                                                  |
+| What                                          | Command                                                                                                                          |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Format everything                             | `npm run format`                                                                                                                 |
+| Everything CI runs                            | `npm run check`                                                                                                                  |
+| Formatting only                               | `npm run format:check`                                                                                                           |
+| Links and anchors in all Markdown (offline)   | `npm run lint:links`                                                                                                             |
+| Every Mermaid diagram renders (Chrome needed) | `npm run lint:diagrams`                                                                                                          |
+| Lint the GitHub workflows (actionlint)        | `npm run lint:workflows`                                                                                                         |
+| Test the team's tools in `tools/`             | `npm run test:tools`                                                                                                             |
+| Load `agents/` into Multica (after a merge)   | `node tools/multica-sync/multica-sync.mjs --runtime <id>`                                                                        |
+| Install the runtime's subagents (as root)     | `install -D -o multica-agent -g multica-agent -m 0644 agents/subagents/Explore.md /home/multica-agent/.claude/agents/Explore.md` |
+| Start the dev stack (compose/README.md)       | `cd compose && cp -n .env.example .env`, fill in `.env`, then `docker compose up -d --wait`                                      |
+| Smoke-test the stack and the realm            | `compose/smoke.sh` (stop the dev stack first; same ports)                                                                        |
+| Merge a PR through the merge gate (Tech Lead) | `node tools/pixora-merge/pixora-merge.mjs --repo <r> --pr <n> --dir <checkout>`                                                  |
 
 ## Rules
 
