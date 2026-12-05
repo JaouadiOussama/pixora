@@ -1,5 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   evaluate,
   parseMarker,
@@ -10,6 +20,7 @@ import {
 import {
   ciState,
   countLines,
+  generatedPaths,
   parseArgs,
   report,
   UsageError,
@@ -303,6 +314,43 @@ test("lines are counted like the pr-size check", () => {
     countLines(numstat, (p) => p === "src/api/generated.ts"),
     15,
   );
+});
+
+test("a .gitattributes added by the PR itself excludes its generated files", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pixora-merge-test-"));
+  const git = (...args) =>
+    execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+  try {
+    git("init", "--quiet", "--initial-branch=main");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
+    writeFileSync(join(dir, "README.md"), "base\n");
+    git("add", "-A");
+    git("commit", "--quiet", "-m", "base");
+    // The PR adds .gitattributes; the checkout stays on main, which doesn't have it.
+    git("checkout", "--quiet", "-b", "pr");
+    mkdirSync(join(dir, ".mvn/wrapper"), { recursive: true });
+    writeFileSync(join(dir, "mvnw"), "#!/bin/sh\n");
+    writeFileSync(join(dir, ".mvn/wrapper/maven-wrapper.properties"), "a=b\n");
+    writeFileSync(join(dir, "App.java"), "class App {}\n");
+    writeFileSync(
+      join(dir, ".gitattributes"),
+      "mvnw linguist-generated\n.mvn/wrapper/** linguist-generated\n",
+    );
+    git("add", "-A");
+    git("commit", "--quiet", "-m", "pr");
+    const head = git("rev-parse", "HEAD");
+    git("checkout", "--quiet", "main");
+
+    const paths = ["mvnw", ".mvn/wrapper/maven-wrapper.properties", "App.java"];
+    assert.deepEqual([...generatedPaths(dir, head, paths)].sort(), [
+      ".mvn/wrapper/maven-wrapper.properties",
+      "mvnw",
+    ]);
+    assert.equal(git("status", "--porcelain"), "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("CI state from check runs and statuses", () => {
