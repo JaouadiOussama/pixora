@@ -157,6 +157,33 @@ test("rejects an error response that is not problem+json", async () => {
   await assertRejected(spec, "pixora-error-problem-json");
 });
 
+// OpenAPI 3.1 also allows the range keys 4XX and 5XX and `default` for error responses.
+for (const key of ["4XX", "5XX", "default"]) {
+  test(`rejects a ${key} response that is not problem+json`, async () => {
+    const spec = validSpec();
+    const responses = spec.paths["/api/v1/me"].get.responses;
+    responses[key] = {
+      description: "Failure.",
+      content: {
+        "application/json": {
+          schema: { type: "object" },
+          example: {},
+        },
+      },
+    };
+    await assertRejected(spec, "pixora-error-problem-json");
+  });
+
+  test(`rejects a ${key} problem schema without code`, async () => {
+    const spec = validSpec();
+    const responses = spec.paths["/api/v1/me"].get.responses;
+    responses[key] = structuredClone(responses[401]);
+    delete responses[key].content["application/problem+json"].schema.properties
+      .code;
+    await assertRejected(spec, "pixora-problem-code");
+  });
+}
+
 test("rejects an error response without a body", async () => {
   const spec = validSpec();
   delete spec.paths["/api/v1/me"].get.responses[401].content;
@@ -170,6 +197,16 @@ test("rejects a problem schema without code", async () => {
       "application/problem+json"
     ].schema;
   delete schema.properties.code;
+  await assertRejected(spec, "pixora-problem-code");
+});
+
+test("rejects a problem schema where code is optional", async () => {
+  const spec = validSpec();
+  const schema =
+    spec.paths["/api/v1/me"].get.responses[401].content[
+      "application/problem+json"
+    ].schema;
+  schema.required = schema.required.filter((name) => name !== "code");
   await assertRejected(spec, "pixora-problem-code");
 });
 

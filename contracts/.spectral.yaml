@@ -27,10 +27,12 @@ rules:
         type: camel
 
   pixora-error-problem-json:
-    description: Every 4xx and 5xx response is application/problem+json (conventions 4.5).
+    description: Every 4xx and 5xx response, including the 4XX, 5XX and default keys, is application/problem+json (conventions 4.5).
     message: "Error responses must have an application/problem+json body and no other media type."
     severity: error
-    given: $.paths[*][*].responses[?(@property >= 400)]
+    given:
+      - $.paths[*][*].responses[?(@property >= 400)]
+      - $.paths[*][*].responses['4XX','5XX','default']
     then:
       function: schema
       functionOptions:
@@ -46,17 +48,23 @@ rules:
               additionalProperties: false
 
   pixora-problem-code:
-    description: A problem schema has a code property (conventions 4.5).
-    message: "The problem schema must define the code property."
+    description: A problem schema defines code and requires it (conventions 4.5).
+    message: "The problem schema must define code and list it in required."
     severity: error
-    given: $.paths[*][*].responses[?(@property >= 400)].content['application/problem+json'].schema
+    given:
+      - $.paths[*][*].responses[?(@property >= 400)].content['application/problem+json'].schema
+      - $.paths[*][*].responses['4XX','5XX','default'].content['application/problem+json'].schema
     then:
       function: schema
       functionOptions:
         schema:
           type: object
-          required: [properties]
+          required: [required, properties]
           properties:
+            required:
+              type: array
+              contains:
+                const: code
             properties:
               type: object
               required: [code]
