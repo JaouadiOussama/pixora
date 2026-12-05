@@ -19,8 +19,12 @@ Every agent works through the owner's GitHub account, so to GitHub an agent _is_
 - Pull request required; **squash merge only**; linear history; review threads resolved before merging; no force pushes, no deletion of `main`.
 - **No bypass actors.** Required approvals are set to 0, because every PR comes from the owner's account and GitHub never lets an account approve its own PR: approvals are checked by `pixora-merge` (and by the `merge-gate` check once Actions run).
 - **Auto-merge is off** in the repository settings; agents merge only through `pixora-merge`.
-- **Agents' token:** a fine-grained personal access token limited to the Pixora repositories, with only _Contents_, _Pull requests_ and _Issues_ (read and write) and _Metadata_ (read). It can't change settings, rulesets or secrets.
-- **When GitHub Actions run:** every CI check, plus the `merge-gate` check (the same policy as `pixora-merge`), becomes a required status check.
+- **Agents' token:** a fine-grained personal access token limited to the Pixora repositories, with only _Contents_, _Pull requests_, _Issues_ and _Workflows_ (read and write) and _Metadata_ (read). It can't change settings, rulesets or secrets. _Workflows_ only lets it push `.github/workflows/` files; the Tech Lead approves every such change ([ADR-0022](decisions/0022-tech-lead-approves-ci-changes.md)).
+- **Required status checks**, from GitHub Actions only (so another app can't report them):
+  - Hub (since 2026-12-05): `docs`, `checks / pr-title`, `checks / pr-size`, `checks / dependency-review`.
+  - The other repositories get their CI checks added once their first CI run has reported them on `main`. A check that never reports would block every PR.
+  - Later, the `merge-gate` check (the same policy as `pixora-merge`), when its workflow exists.
+- **Branches don't have to be up to date before merging.** Updating a branch changes its head commit, and every approval is tied to the head commit, so each update would mean a new review round. Squash merges and linear history already refuse a PR that conflicts with `main`, and `main`'s own CI catches the rare clean-merge break ([GitHub: about protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging)).
 
 ## 3. Reviews: `pixora-review`
 
