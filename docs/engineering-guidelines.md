@@ -179,19 +179,19 @@ Formatting is done by tools and is **never discussed in review**.
 
 ## 6. Checks on every pull request
 
-| Check                      | Tool                                                                  | Fails the PR when                                                                   |
-| -------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| PR title                   | Conventional Commits check                                            | The title doesn't follow section 2                                                  |
-| PR size                    | Line count (section 3)                                                | Over 800 lines (401–800 only adds `size/L`)                                         |
-| Formatting                 | Spotless, Prettier                                                    | A file isn't formatted                                                              |
-| Compile-time analysis      | Error Prone + NullAway, TypeScript strict                             | Any error                                                                           |
-| Lint                       | ESLint, Spectral (hub)                                                | Any error                                                                           |
-| Tests                      | Unit, slice, integration, contract, ArchUnit (Maven `verify`), Vitest | Any failing test                                                                    |
-| Quality gate               | SonarQube Cloud, Sonar way                                            | Any condition in section 4 fails                                                    |
-| Code scanning              | CodeQL                                                                | A new alert of high or critical severity                                            |
-| New dependencies           | GitHub dependency review                                              | A newly added dependency has a known vulnerability                                  |
-| Container image            | Trivy                                                                 | A fixable vulnerability of high or critical severity                                |
-| **Merge gate** (runs last) | `merge-gate` ([merge-gate.md](merge-gate.md))                         | A required approval on the head commit is missing, a check failed, or `main` is red |
+| Check                      | Tool                                                                  | Fails the PR when                                                                          |
+| -------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| PR title                   | Conventional Commits check                                            | The title doesn't follow section 2                                                         |
+| PR size                    | Line count (section 3)                                                | Over 800 lines (401–800 only adds `size/L`)                                                |
+| Formatting                 | Spotless, Prettier                                                    | A file isn't formatted                                                                     |
+| Compile-time analysis      | Error Prone + NullAway, TypeScript strict                             | Any error                                                                                  |
+| Lint                       | ESLint, Spectral (hub)                                                | Any error                                                                                  |
+| Tests                      | Unit, slice, integration, contract, ArchUnit (Maven `verify`), Vitest | Any failing test                                                                           |
+| Quality gate               | SonarQube Cloud, Sonar way                                            | Any condition in section 4 fails                                                           |
+| Code scanning              | CodeQL                                                                | A new alert of high or critical severity                                                   |
+| New dependencies           | GitHub dependency review                                              | A newly added or updated dependency has a known vulnerability of high or critical severity |
+| Container image            | Trivy                                                                 | A fixable vulnerability of high or critical severity                                       |
+| **Merge gate** (runs last) | `merge-gate` ([merge-gate.md](merge-gate.md))                         | A required approval on the head commit is missing, a check failed, or `main` is red        |
 
 Also on, outside the PR checks:
 
