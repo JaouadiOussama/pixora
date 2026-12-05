@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: |
     Profiles of the signed-in user and of other users. The paths are the public ones: the gateway
-    removes `/api` and forwards to user-service (`/api/v1/me` becomes `GET /v1/users/me`).
+    forwards them to user-service as the routing map in conventions section 4.2 describes.
     Errors follow RFC 9457 (conventions section 4.5).
   contact:
     name: Pixora
@@ -59,7 +59,7 @@ components:
         id:
           type: string
           format: uuid
-          description: The user's id (UUIDv7). It is the `sub` claim of the user's token.
+          description: The user's id. Treat it as an opaque string.
         username:
           type: string
           description: The username the user chose at sign-up.

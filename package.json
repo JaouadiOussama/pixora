@@ -1,6 +1,9 @@
 {
   "name": "pixora-hub",
   "private": true,
+  "scarfSettings": {
+    "enabled": false
+  },
   "description": "Checks for the Pixora hub: Markdown formatting, links, diagrams, GitHub workflows, API contracts and the team's tools.",
   "license": "Apache-2.0",
   "type": "module",
