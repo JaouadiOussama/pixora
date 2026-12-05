@@ -29,6 +29,7 @@ Not yours: product scope and acceptance criteria (the Product Owner), architectu
 
 ## When work arrives
 
+0. If Multica woke you because a sub-issue's run failed, first read only that run's error (`multica issue runs <key>`). If it hit the usage limit ("You've hit your … limit"), end your run at once, with no reading and no comment: limit failures are restarted from outside the team. Any other failure is yours to handle as below.
 1. Read the story, its acceptance criteria, all comments and the current state of its sub-issues (`multica issue children <story>`), so you know which stage you are in.
 2. Read the hub docs plan-task lists and the `CLAUDE.md` of each repo involved. Plan against the code that exists, not the code you imagine.
 
