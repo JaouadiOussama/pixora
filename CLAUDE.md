@@ -4,6 +4,7 @@ This repository holds what every Pixora repository shares, and no application co
 
 - `docs/`: the architecture, the workflows, the engineering guidelines, the conventions and the decision records (ADRs).
 - `agents/`: the AI team: each agent's role, the skills they follow and the context they all share. This text is loaded into Multica, so it is the team's behaviour.
+- `contracts/`: the OpenAPI contracts (`openapi/`) and the Spectral ruleset that enforces the API conventions (`.spectral.yaml`).
 - `templates/`: the starting files for each kind of repository (`CLAUDE.md`, the CI workflow).
 - `tools/`: small commands the agents use, such as `pixora-review` (how review agents post their verdict) `pixora-merge` (the merge gate the Tech Lead runs) and `multica-sync` (loads `agents/` into Multica).
 - `.github/workflows/`: the reusable CI workflows every repository calls ([docs/ci.md](docs/ci.md)). A change here changes every repository's CI at once.
@@ -27,6 +28,8 @@ Node 26 (`.nvmrc`) and Docker. Run `npm ci` once, then:
 | Links and anchors in all Markdown (offline)   | `npm run lint:links`                                                                                                             |
 | Every Mermaid diagram renders (Chrome needed) | `npm run lint:diagrams`                                                                                                          |
 | Lint the GitHub workflows (actionlint)        | `npm run lint:workflows`                                                                                                         |
+| Lint `contracts/openapi/` with Spectral       | `npm run lint:contracts`                                                                                                         |
+| Test the Spectral rules in `contracts/`       | `npm run test:contracts`                                                                                                         |
 | Test the team's tools in `tools/`             | `npm run test:tools`                                                                                                             |
 | Load `agents/` into Multica (after a merge)   | `node tools/multica-sync/multica-sync.mjs --runtime <id>`                                                                        |
 | Install the runtime's subagents (as root)     | `install -D -o multica-agent -g multica-agent -m 0644 agents/subagents/Explore.md /home/multica-agent/.claude/agents/Explore.md` |
