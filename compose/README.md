@@ -1,6 +1,6 @@
 # Dev Compose stack
 
-PostgreSQL, Redis and Keycloak with the `pixora` realm ([keycloak/pixora-realm.json](../keycloak/pixora-realm.json)) imported. It is for development only. The realm is deliberately partial: sign-up, forgot password and SMTP arrive with their own tasks ([authentication.md](../docs/authentication.md#10-realm-as-code)).
+PostgreSQL, Redis and Keycloak with the `pixora` realm ([keycloak/pixora-realm.json](../keycloak/pixora-realm.json)) imported. It is for development only. The realm is deliberately partial: forgot password and SMTP arrive with their own tasks ([authentication.md](../docs/authentication.md#10-realm-as-code)).
 
 | Service    | Address (loopback only)          | Notes                                             |
 | ---------- | -------------------------------- | ------------------------------------------------- |
@@ -29,7 +29,7 @@ The browser and the gateway must see the same issuer, or token validation fails.
 
 ## Create a test user
 
-Until sign-up exists, create a user with a password you give at run time (it is never stored):
+Sign-up is open: use the registration form (`Register` on the login page), or create a verified user with a password you give at run time (it is never stored):
 
 ```bash
 ./create-test-user.sh sara.k sara@example.com   # prompts for the password, or set TEST_USER_PASSWORD
