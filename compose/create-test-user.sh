@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Creates a verified user in the dev realm, for testing before sign-up exists.
-# Usage: ./create-test-user.sh <username> <email>   (username: at least 3 characters)
+# Creates a verified user in the dev realm, for tests that need a user without going through the registration form.
+# Usage: ./create-test-user.sh <username> <email>   (username: 3 to 30 letters, digits, dots or underscores)
 # The password comes from $TEST_USER_PASSWORD or a prompt; it is never stored.
 # Admin credentials come from the environment or from compose/.env.
 set -euo pipefail

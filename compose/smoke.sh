@@ -70,7 +70,9 @@ check "duplicate emails not allowed (AC2)" realm_is duplicateEmailsAllowed false
 check "SSO idle timeout is 30 minutes (AC8)" realm_is ssoSessionIdleTimeout 1800
 check "brute-force protection is on (temporary lockout)" test \
   "$(jq -c '[.bruteForceProtected, .permanentLockout]' <<<"$realm")" = '[true,false]'
-check "registration is off" realm_is registrationAllowed false
+check "registration is on, with no email to confirm (AC1)" test \
+  "$(jq -c '[.registrationAllowed, .verifyEmail]' <<<"$realm")" = '[true,false]'
+check "password policy is length(8) (AC7)" realm_is passwordPolicy "length(8)"
 check "forgot password is off" realm_is resetPasswordAllowed false
 check "login theme is pixora (PIXO-14)" realm_is loginTheme pixora
 
@@ -113,6 +115,46 @@ check "unknown user shows the same message (AC5)" test "$(message "$unknown_user
 check "wrong password keeps the username (AC4)" grep -q 'value="sara.k"' <<<"$wrong_password"
 check "wrong password empties the password field (AC4)" grep -q 'name="password" value=""' <<<"$wrong_password"
 
+# Sign-up (PIXO-24): the registration form, as the gateway opens it with prompt=create. Same cookie
+# handling as the login page. Each call is one sign-up attempt; the answer is the page Keycloak
+# returns, or its headers when the sign-up works (a 302 to the callback).
+register() { # username, email, password, password confirmation -> the answer's headers and body
+  local action
+  login_page_url="$authorize_url&prompt=create"
+  curl -s -D "$cookies.headers" "$login_page_url" >"$cookies.page"
+  tr -d '\r' <"$cookies.headers" | sed -n 's/^[Ss]et-[Cc]ookie: *\([^;]*\);.*/\1/p' | paste -sd';' >"$cookies"
+  action=$(sed -n 's/.*id="kc-register-form".*action="\([^"]*\)".*/\1/p' "$cookies.page" | head -1 | sed 's/&amp;/\&/g')
+  curl -s -i -H "Cookie: $(cat "$cookies")" "$action" --data-urlencode "username=$1" --data-urlencode "email=$2" \
+    --data-urlencode "password=$3" --data-urlencode "password-confirm=$4" | tr -d '\r'
+}
+field_error() { # field, answer -> the error text under that field of the form
+  tr -d '\n' <<<"$2" | grep -o "id=\"input-error-$1\"[^<]*<span[^>]*>[^<]*" | sed 's/.*kc-feedback-text">[[:space:]]*//; s/[[:space:]]*$//; s/&#39;/'"'"'/g'
+}
+form=$(curl -s "$authorize_url&prompt=create")
+check "sign-up form asks for username, email, password and confirmation only (AC1)" test \
+  "$(grep -o 'name="[a-zA-Z-]*"' <<<"$form" | grep -v -E 'name="(color-scheme|viewport)"' | sort -u | paste -sd' ')" = \
+  'name="email" name="password" name="password-confirm" name="username"'
+good_password=$(secret)
+signup=$(register Mia.Lee Mia@Example.com "$good_password" "$good_password")
+check "a sign-up is signed in straight away: redirect to the callback with a code (AC1)" grep -q -E '^[Ll]ocation: http://localhost:8081/login/oauth2/code/keycloak\?.*code=' <<<"$signup"
+mia=$(api "$admin/users?username=mia.lee&exact=true" | jq -c '.[0] | [.username, .email, .requiredActions, .emailVerified]')
+check "the account is stored in lower case, with no required action (AC1, AC2)" test "$mia" = '["mia.lee","mia@example.com",[],false]'
+check "username too short says its length rule (AC3)" test "$(field_error username "$(register ab a1@example.com "$good_password" "$good_password")")" = "Length must be between 3 and 30."
+check "username too long says its length rule (AC3)" test \
+  "$(field_error username "$(register "$(printf 'a%.0s' {1..31})" a2@example.com "$good_password" "$good_password")")" = "Length must be between 3 and 30."
+check "username with a dash says which characters are allowed (AC3)" test \
+  "$(field_error username "$(register bad-name a3@example.com "$good_password" "$good_password")")" = "The username can only contain letters, digits, dots and underscores."
+check "username taken in other capitals is already taken, not invalid (AC4)" test \
+  "$(field_error username "$(register Sara.K a4@example.com "$good_password" "$good_password")")" = "Username already exists."
+check "email taken in other capitals is already used (AC5)" test \
+  "$(field_error email "$(register other.one SARA@EXAMPLE.COM "$good_password" "$good_password")")" = "This email is already associated with an existing account."
+check "email without a domain is not valid (AC6)" test "$(field_error email "$(register other.one 'sara@' "$good_password" "$good_password")")" = "Invalid email address."
+check "email without an @ is not valid (AC6)" test "$(field_error email "$(register other.one sara.example.com "$good_password" "$good_password")")" = "Invalid email address."
+check "password under 8 characters says its rule (AC7)" test \
+  "$(field_error password "$(register other.one a5@example.com short1 short1)")" = "Invalid password: minimum length 8."
+check "passwords that don't match say so (AC7)" test \
+  "$(field_error password-confirm "$(register other.one a6@example.com "$good_password" "${good_password}x")")" = "Password confirmation doesn't match."
+
 user_id=$(api "$admin/users?username=sara.k&exact=true" | jq -r '.[0].id')
 check "new users get the realm role user" test \
   "$(api "$admin/users/$user_id/role-mappings/realm/composite" | jq '[.[].name] | index("user")')" != "null"
@@ -136,11 +178,11 @@ check "pixora-bff secret comes from PIXORA_BFF_SECRET" test \
 check "the realm file holds no literal secret" grep -q '"secret": "\${PIXORA_BFF_SECRET}"' ../keycloak/pixora-realm.json
 
 check "create-test-user.sh refuses to run without a password" test \
-  "$(env -u TEST_USER_PASSWORD ./create-test-user.sh qa-user qa@example.com </dev/null >/dev/null 2>&1; echo $?)" != 0
+  "$(env -u TEST_USER_PASSWORD ./create-test-user.sh qa.user qa@example.com </dev/null >/dev/null 2>&1; echo $?)" != 0
 
 check "create-test-user.sh creates a verified user" test \
-  "$(TEST_USER_PASSWORD=$(secret) ./create-test-user.sh qa-user qa@example.com >/dev/null &&
-    api "$admin/users?username=qa-user&exact=true" | jq -c '[.[0].email, .[0].emailVerified]')" = '["qa@example.com",true]'
+  "$(TEST_USER_PASSWORD=$(secret) ./create-test-user.sh qa.user qa@example.com >/dev/null &&
+    api "$admin/users?username=qa.user&exact=true" | jq -c '[.[0].email, .[0].emailVerified]')" = '["qa@example.com",true]'
 
 if [ "$failures" -gt 0 ]; then echo "$failures check(s) failed"; exit 1; fi
 echo "All checks passed"
