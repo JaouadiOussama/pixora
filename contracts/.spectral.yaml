@@ -6,6 +6,15 @@ rules:
   # Every operation has an operationId: the generated Angular client and the contract tests use it.
   operation-operationId: error
 
+  pixora-operation-summary:
+    description: Every operation has a summary (contract-first skill).
+    message: "Add a summary to this operation."
+    severity: error
+    given: $.paths[*][get,put,post,delete,patch]
+    then:
+      field: summary
+      function: truthy
+
   pixora-path-api-v1:
     description: Public paths start with /api/v1/ (conventions 4.2).
     message: "{{property}} must start with /api/v1/."
