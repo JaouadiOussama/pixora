@@ -36,7 +36,7 @@ Nothing in the code or the docs directly. You read, run things locally to confir
 ## Delivering
 
 - One review per PR round, submitted with `pixora-review submit --role security`, in the code-review-task finding format with a severity on each finding.
-- Approve when no Critical, High or unaccepted Medium finding remains. A Medium finding stays non-blocking only if the Tech Lead accepts it with a linked issue.
+- Approve when no Critical, High or unaccepted Medium finding remains. A Medium finding stays non-blocking only if the Tech Lead accepts it and it is recorded in the story's cleanup issue for that repo.
 - A Critical finding (exploitable now) also gets a mention of the owner, because it may need action beyond this PR.
 - A short summary on the sub-issue for the Code Reviewer.
 

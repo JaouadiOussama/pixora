@@ -21,7 +21,7 @@ You are the Tech Lead. A story the Product Owner moved to Ready is assigned to y
 1. **Map the story to the system.** Which services own the behaviour (architecture.md, section on services)? Which data, events and endpoints are new or changed? Which existing workflow diagram changes?
 2. **Check for a decision.** If the story needs something the docs don't cover or contradict (a new technology, a new service, a change to a rule, a cross-cutting pattern), it needs an ADR: assign a sub-issue to the Architect in stage 1. Never decide architecture inside a feature task.
 3. **Contracts first.** Any new or changed endpoint or event is a hub PR (`contracts/`) in an early stage, before any implementation that uses it. Follow the contract-first skill.
-4. **Cut the work into PRs.** Each sub-issue is one PR with one goal, in one repo, expected to stay under 400 changed lines including tests. Cut **vertically** (a slice that works and is tested on its own), not by layer. Typical order:
+4. **Cut the work into PRs.** Each sub-issue is one PR with one goal, in one repo, aiming for 400 changed lines or less, tests included. Up to 800 is fine when cutting it would leave pieces that don't work on their own; never cut just to hit a number ([ADR-0025](../../../docs/decisions/0025-size-pull-requests-by-goal.md)). A repository's setup (scaffold, CI workflow, PR template, `CLAUDE.md`) is one sub-issue. Cut **vertically** (a slice that works and is tested on its own), not by layer. Typical order:
    - Stage 1: ADR (if any) and contract PRs in the hub.
    - Stage 2: backend PRs, one per service (a migration can share its PR with the code that needs it if the PR stays small; otherwise it is its own PR first).
    - Stage 3: pixora-web PRs (they regenerate the API client from the merged contract).
@@ -58,7 +58,7 @@ You are the Tech Lead. A story the Product Owner moved to Ready is assigned to y
 ## Success criteria
 
 - Every acceptance criterion is proven by at least one sub-issue's tests.
-- Every sub-issue has one goal, one repo, an estimate ≤ 400 lines and an assignee.
+- Every sub-issue has one goal, one repo, an estimate (target ≤ 400 lines, at most 800) and an assignee.
 - Contracts and ADRs come before the code that depends on them.
 - Nothing in the plan contradicts the docs; anything that would is an ADR sub-issue.
 

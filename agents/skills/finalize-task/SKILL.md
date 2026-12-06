@@ -11,7 +11,7 @@ The PR is merged (by the Tech Lead, through the merge gate), and the Tech Lead a
 
 1. **Confirm the merge:** `gh pr view <pr> --json state,mergedAt,mergeCommit`. If it is not merged, stop: this skill runs only after a merge.
 2. **Check `main`:** the CI run on the merge commit is green and the image was published (`gh run list --branch main --limit 3`). While GitHub Actions are unavailable, run the repository's full checks on `origin/main` yourself instead. If `main` is red because of this PR, open a `fix` issue at top priority, link it, mention the Tech Lead, and stop here.
-3. **Record follow-ups:** every suggestion the Reviewer left open, every "out of scope" item that should be done, every TODO with an issue key: make sure each has its own issue (`multica issue create`, linked to the parent story). Don't create issues for things nobody needs.
+3. **Record follow-ups:** every suggestion the Reviewer left open, every "out of scope" item that should be done, every TODO with an issue key goes to the story's **cleanup issue for this repo**: a sub-issue of the story titled `cleanup: <repo>`, in Backlog. Add to it if it exists (edit its description), create it if not, and assign it to the Tech Lead. One per repo per story, not one issue per finding ([ADR-0025](../../../docs/decisions/0025-size-pull-requests-by-goal.md)). Don't record things nobody needs.
 4. **Docs:** if this change altered a workflow, a diagram, a rule, an endpoint list or a config that the hub docs describe, and the plan had no docs sub-issue for it, open one for the Tech Lead. Docs are never changed inside a service PR.
 5. **Lessons:** read the review comments on this PR. For each finding marked **Repeated**, propose a one-line rule for the repo's `CLAUDE.md` (or the hub's, if it applies to every repo): open a sub-issue `docs(claude): add rule ...` for the Tech Lead with the rule, the two PRs where the mistake happened, and why. One rule per PR.
 6. **Close:** comment on the sub-issue with the merge commit, the follow-up issues and the lessons, then move it to Done (`multica issue status <id> done`). Multica wakes the Tech Lead when the whole stage is done.
@@ -19,6 +19,6 @@ The PR is merged (by the Tech Lead, through the merge gate), and the Tech Lead a
 ## Success criteria
 
 - `main` is green after the merge, or a fix issue exists.
-- Every open follow-up is an issue; nothing is left only in a PR comment.
+- Every open follow-up is in the story's cleanup issue for that repo; nothing is left only in a PR comment.
 - Docs drift and repeated mistakes have issues.
 - The sub-issue is Done with a closing comment.

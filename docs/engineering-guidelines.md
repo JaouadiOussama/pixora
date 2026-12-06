@@ -8,7 +8,7 @@ Decisions: [ADR-0012](decisions/0012-trunk-based-development-with-small-squash-m
 
 ```mermaid
 flowchart TD
-    A["Task (Multica issue, key PIX-n)"] --> B{"Groom: one goal?<br/>Estimated ≤ 400 lines?"}
+    A["Task (Multica issue, key PIX-n)"] --> B{"Groom: one goal?<br/>Estimated ≤ 400 lines<br/>(≤ 800 if it can't be cut)?"}
     B -- "no" --> S["Split into vertical slices<br/>(new issues)"] --> B
     B -- "yes" --> C["Branch type/PIX-n-slug from main"]
     C --> D{"API or event change?"}
@@ -84,7 +84,7 @@ Why: review quality drops quickly as diffs grow. Google's engineering practices 
 
 ### Splitting happens before coding
 
-- Grooming estimates the size of each task. A task expected to go over 400 lines is split into **vertical slices** that each work and are tested on their own. Example for sign-up: (1) the Keycloak realm config, (2) the gateway login flow, (3) `/api/v1/me` with first-time profile creation, (4) the Angular sign-up page.
+- Grooming estimates the size of each task. **400 lines is the target, not a limit** ([ADR-0025](decisions/0025-size-pull-requests-by-goal.md)). A task expected to go over 400 lines is split into **vertical slices** that each work and are tested on their own. When cutting it would leave pieces that don't work on their own, it stays one task of up to 800 lines (the Architect approves it). A repository's setup (scaffold, CI workflow, PR template, `CLAUDE.md`) is one task. Example for sign-up: (1) the Keycloak realm config, (2) the gateway login flow, (3) `/api/v1/me` with first-time profile creation, (4) the Angular sign-up page.
 - **No stacked PRs.** A task that depends on another one starts after that one is merged.
 - An API change is two PRs: the contract in the hub first, then the implementation ([conventions.md](conventions.md#4-api-conventions)).
 
