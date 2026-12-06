@@ -13,6 +13,7 @@ project=pixora-smoke
 issuer=http://keycloak.localhost:8180/realms/pixora
 admin=http://keycloak.localhost:8180/admin/realms/pixora
 envfile=$(mktemp)
+cookies=$(mktemp) # the login page's cookies and, next to it, its response headers
 failures=0
 
 secret() { openssl rand -hex 16; }
@@ -30,6 +31,7 @@ set -a && . "$envfile" && set +a
 compose() { docker compose -p "$project" --env-file "$envfile" "$@"; }
 cleanup() {
   [ $? -eq 0 ] || compose logs --tail 30 keycloak 2>&1 || true
+  rm -f "$cookies" "$cookies.headers"
   if $keep; then echo "Stack left running (project $project, env file $envfile)"; return; fi
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   rm -f "$envfile"
@@ -82,13 +84,9 @@ check "username Sara.K cannot be created again (AC3)" test "$(create_user Sara.K
 # attempt: the form's action URL belongs to that attempt. Keycloak marks its cookies Secure, which
 # curl refuses to keep over plain http, so the helpers carry them by hand in a file.
 authorize_url="$issuer/protocol/openid-connect/auth?client_id=pixora-bff&response_type=code&scope=openid&redirect_uri=http%3A%2F%2Flocalhost%3A8081%2Flogin%2Foauth2%2Fcode%2Fkeycloak&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256"
-cookies=$(mktemp)
 login_page() {
-  local headers
-  headers=$(mktemp)
-  curl -s -D "$headers" "$@" "$authorize_url"
-  tr -d '\r' <"$headers" | sed -n 's/^[Ss]et-[Cc]ookie: *\([^;]*\);.*/\1/p' | paste -sd';' >"$cookies"
-  rm -f "$headers"
+  curl -s -D "$cookies.headers" "$@" "$authorize_url"
+  tr -d '\r' <"$cookies.headers" | sed -n 's/^[Ss]et-[Cc]ookie: *\([^;]*\);.*/\1/p' | paste -sd';' >"$cookies"
 }
 form_action() { sed -n 's/.*id="kc-form-login".*action="\([^"]*\)".*/\1/p' <<<"$1" | head -1 | sed 's/&amp;/\&/g'; }
 submit_login() { # username, password -> the page Keycloak answers with
@@ -96,13 +94,15 @@ submit_login() { # username, password -> the page Keycloak answers with
   action=$(form_action "$(login_page)")
   curl -s -H "Cookie: $(cat "$cookies")" "$action" --data-urlencode "username=$1" --data-urlencode "password=$2"
 }
-login_theme_asset() { status "http://keycloak.localhost:8180/resources/$(sed -n 's#.*href="/resources/\([^"]*\)/login/pixora/css/pixora.css".*#\1#p' <<<"$page" | head -1)/login/pixora/$1"; }
+login_theme_asset() { # login page, then the asset path -> HTTP status
+  status "http://keycloak.localhost:8180/resources/$(sed -n 's#.*href="/resources/\([^"]*\)/login/pixora/css/pixora.css".*#\1#p' <<<"$1" | head -1)/login/pixora/$2"
+}
 
 page=$(login_page)
 check "login page title is Pixora" grep -q '<title>Pixora</title>' <<<"$page"
 check "login page stays in English whatever the browser asks for" grep -q '<title>Pixora</title>' <<<"$(login_page -H 'Accept-Language: fr')"
-check "login page loads the Pixora stylesheet" test "$(login_theme_asset css/pixora.css)" = 200
-check "login page serves the Pixora logo" test "$(login_theme_asset img/logo.svg)" = 200
+check "login page loads the Pixora stylesheet" test "$(login_theme_asset "$page" css/pixora.css)" = 200
+check "login page serves the Pixora logo" test "$(login_theme_asset "$page" img/logo.svg)" = 200
 check "username field says username or email (AC2)" grep -q 'Username or email' <<<"$page"
 
 wrong_password=$(submit_login sara.k wrong-password-1)
@@ -112,7 +112,6 @@ check "wrong password shows exactly the message (AC4)" test "$(message "$wrong_p
 check "unknown user shows the same message (AC5)" test "$(message "$unknown_user")" = "Invalid username or password."
 check "wrong password keeps the username (AC4)" grep -q 'value="sara.k"' <<<"$wrong_password"
 check "wrong password empties the password field (AC4)" grep -q 'name="password" value=""' <<<"$wrong_password"
-rm -f "$cookies"
 
 user_id=$(api "$admin/users?username=sara.k&exact=true" | jq -r '.[0].id')
 check "new users get the realm role user" test \

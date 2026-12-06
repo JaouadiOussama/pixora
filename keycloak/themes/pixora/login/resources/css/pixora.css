@@ -32,7 +32,9 @@
   --pf-v5-global--link--Color--hover: var(--pixora-primary-hover);
   --pf-v5-global--Color--100: var(--pixora-ink);
   --pf-v5-global--Color--200: var(--pixora-muted);
-  --pf-v5-global--BorderColor--100: var(--pixora-border);
+  /* Inputs draw their top and side borders with 300 and their bottom line with 200. */
+  --pf-v5-global--BorderColor--200: var(--pixora-border);
+  --pf-v5-global--BorderColor--300: var(--pixora-border);
   --pf-v5-global--danger-color--100: var(--pixora-error);
   --pf-v5-global--danger-color--200: var(--pixora-error);
 }
