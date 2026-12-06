@@ -1,0 +1,63 @@
+/*
+ * Pixora brand for the Keycloak login page.
+ *
+ * The palette below is the single definition of Pixora's colours. pixora-web copies the same
+ * values (see keycloak/themes/README.md), so change them here and there together.
+ * Every text/background pair is at least 4.5:1 (WCAG AA); the white text on --pixora-primary is 7.1:1.
+ */
+:root {
+  --pixora-primary: #6d28d9;
+  --pixora-primary-hover: #5b21b6;
+  --pixora-ink: #1f1b2e;
+  --pixora-muted: #5b5670;
+  --pixora-surface: #ffffff;
+  --pixora-background: #f5f3ff;
+  --pixora-border: #8a84a3;
+  --pixora-error: #b42318;
+  --pixora-font: Inter, "Segoe UI", Helvetica, Arial, sans-serif;
+
+  /* The wordmark: the parent theme's logo block reads these. */
+  --keycloak-logo-url: url("../img/logo.svg");
+  --keycloak-logo-height: 64px;
+  --keycloak-logo-width: 240px;
+  --keycloak-card-top-color: var(--pixora-primary);
+
+  /* PatternFly's own variables, so buttons, links, inputs and alerts follow the palette. */
+  --pf-v5-global--FontFamily--text: var(--pixora-font);
+  --pf-v5-global--FontFamily--heading: var(--pixora-font);
+  --pf-v5-global--primary-color--100: var(--pixora-primary);
+  --pf-v5-global--primary-color--200: var(--pixora-primary-hover);
+  --pf-v5-global--active-color--100: var(--pixora-primary);
+  --pf-v5-global--link--Color: var(--pixora-primary);
+  --pf-v5-global--link--Color--hover: var(--pixora-primary-hover);
+  --pf-v5-global--Color--100: var(--pixora-ink);
+  --pf-v5-global--Color--200: var(--pixora-muted);
+  --pf-v5-global--BorderColor--100: var(--pixora-border);
+  --pf-v5-global--danger-color--100: var(--pixora-error);
+  --pf-v5-global--danger-color--200: var(--pixora-error);
+}
+
+.login-pf body {
+  background: var(--pixora-background);
+}
+
+#kc-header-wrapper {
+  padding-block: var(--pf-v5-global--spacer--md);
+}
+
+.pf-v5-c-login__main {
+  background: var(--pixora-surface);
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgb(31 27 46 / 12%);
+  overflow: hidden;
+}
+
+.pf-v5-c-login__main-header {
+  border-top-width: 6px;
+}
+
+.pf-v5-c-form-control:focus-within,
+.pf-v5-c-button:focus-visible {
+  outline: 2px solid var(--pixora-primary);
+  outline-offset: 2px;
+}

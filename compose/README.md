@@ -1,6 +1,6 @@
 # Dev Compose stack
 
-PostgreSQL, Redis and Keycloak with the `pixora` realm ([keycloak/pixora-realm.json](../keycloak/pixora-realm.json)) imported. It is for development only. The realm is deliberately partial: sign-up, forgot password, the login theme and SMTP arrive with their own tasks ([authentication.md](../docs/authentication.md#10-realm-as-code)).
+PostgreSQL, Redis and Keycloak with the `pixora` realm ([keycloak/pixora-realm.json](../keycloak/pixora-realm.json)) imported. It is for development only. The realm is deliberately partial: sign-up, forgot password and SMTP arrive with their own tasks ([authentication.md](../docs/authentication.md#10-realm-as-code)).
 
 | Service    | Address (loopback only)          | Notes                                             |
 | ---------- | -------------------------------- | ------------------------------------------------- |

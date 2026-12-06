@@ -1,5 +1,8 @@
 {
   "realm": "pixora",
+  "displayName": "Pixora",
+  "displayNameHtml": "<div class=\"kc-logo-text\"><span>Pixora</span></div>",
+  "loginTheme": "pixora",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,
