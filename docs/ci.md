@@ -13,7 +13,7 @@ The checks are **reusable workflows** in this hub's `.github/workflows/`. Each r
 | `web-ci.yml`      | `build`                                    | Formatting, lint, tests with coverage, the production build; then the SonarQube Cloud quality gate                                                                                                                    | pixora-web                   |
 | `image.yml`       | `image`                                    | Builds the container image and scans it with Trivy (a fixable high or critical vulnerability fails); on `main`, pushes the amd64 + arm64 image to GHCR (`sha-<commit>`, `main`) with provenance and SBOM attestations | The seven deployable repos   |
 
-The hub itself runs `docs.yml` (formatting, links, diagrams and workflow lint, the same as `npm run check`) and `pr.yml` (the PR checks).
+The hub itself runs `docs.yml` (formatting, links, diagrams, workflow lint, and the Spectral contract lint and ruleset tests, the same as `npm run check`) and `pr.yml` (the PR checks).
 
 **Code scanning** uses GitHub's CodeQL **default setup**, switched on in each repository's settings rather than in a workflow: GitHub picks the languages and keeps the queries current. **Secret scanning with push protection** and **Dependabot** are switched on the same way.
 

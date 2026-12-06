@@ -216,3 +216,9 @@ test("rejects a response without an example", async () => {
     .example;
   await assertRejected(spec, "pixora-response-example");
 });
+
+test("rejects an operation without a summary", async () => {
+  const spec = validSpec();
+  delete spec.paths["/api/v1/me"].get.summary;
+  await assertRejected(spec, "pixora-operation-summary");
+});
