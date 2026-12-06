@@ -1,6 +1,6 @@
 # 0021. The team merges its own pull requests; the owner is informed, not a gate
 
-- Status: Accepted
+- Status: Accepted; the up-to-date requirement of decision 2 amended by [0024](0024-branches-need-not-be-up-to-date.md)
 - Date: 2026-12-01
 
 ## Context

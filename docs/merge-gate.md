@@ -2,7 +2,7 @@
 
 How a pull request gets into `main` in every Pixora repository: who approves it, who merges it, and what is checked first.
 
-Decisions: [ADR-0021](decisions/0021-agents-merge-without-the-owner.md) (the team merges; the owner is informed, not a gate), building on [ADR-0020](decisions/0020-merge-gate.md) (ruleset, review roles, the `pixora-review` App). The review workflow itself (who reviews, how many rounds) is in [agents/README.md](../agents/README.md).
+Decisions: [ADR-0021](decisions/0021-agents-merge-without-the-owner.md) (the team merges; the owner is informed, not a gate), building on [ADR-0020](decisions/0020-merge-gate.md) (ruleset, review roles, the `pixora-review` App), and [ADR-0024](decisions/0024-branches-need-not-be-up-to-date.md) (a branch doesn't have to be up to date with `main`). The review workflow itself (who reviews, how many rounds) is in [agents/README.md](../agents/README.md).
 
 ## 1. The principles
 
@@ -24,7 +24,7 @@ Every agent works through the owner's GitHub account, so to GitHub an agent _is_
   - Hub (since 2026-12-05): `docs`, `checks / pr-title`, `checks / pr-size`, `checks / dependency-review`.
   - The other repositories get their CI checks added once their first CI run has reported them on `main`. A check that never reports would block every PR.
   - Later, the `merge-gate` check (the same policy as `pixora-merge`), when its workflow exists.
-- **Branches don't have to be up to date before merging.** Updating a branch changes its head commit, and every approval is tied to the head commit, so each update would mean a new review round. Squash merges and linear history already refuse a PR that conflicts with `main`, and `main`'s own CI catches the rare clean-merge break ([GitHub: about protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging)).
+- **Branches don't have to be up to date before merging.** Updating a branch changes its head commit, and every approval is tied to the head commit, so each update would mean a new review round. Squash merges and linear history already refuse a PR that conflicts with `main`, and `main`'s own CI catches the rare clean-merge break ([ADR-0024](decisions/0024-branches-need-not-be-up-to-date.md); [GitHub: about protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging)). `pixora-merge` follows the same rule.
 
 ## 3. Reviews: `pixora-review`
 
@@ -56,7 +56,7 @@ The latest verdict of each required role on the head commit must be _approve_, a
 
 | Rule                  | Refused when                                                                                                                                                                                                                                                                              |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The PR is mergeable   | It is closed, a draft, targets another branch, has conflicts, or is behind `main`                                                                                                                                                                                                         |
+| The PR is mergeable   | It is closed, a draft, targets another branch, or has conflicts with `main` (being behind `main` without conflicts is fine, see section 2)                                                                                                                                                |
 | The title             | It isn't a Conventional Commit ending with the issue key (Dependabot: no key)                                                                                                                                                                                                             |
 | The size              | More than 800 changed lines (counted like the `pr-size` check: no lockfiles, snapshots, binaries, generated files)                                                                                                                                                                        |
 | The approvals         | A required role hasn't approved the head commit, or any role asked for changes on it                                                                                                                                                                                                      |

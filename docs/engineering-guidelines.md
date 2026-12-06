@@ -29,7 +29,7 @@ The review loop and the agents' roles are in [agents/README.md](../agents/README
 
 ## 2. Branches and commits
 
-- **Trunk-based development.** `main` is the only long-lived branch. It is protected: no direct pushes, no force pushes, linear history only, and a branch must be up to date with `main` before it merges.
+- **Trunk-based development.** `main` is the only long-lived branch. It is protected: no direct pushes, no force pushes, linear history only. A branch must not conflict with `main` before it merges, but it doesn't have to be up to date with it ([ADR-0024](decisions/0024-branches-need-not-be-up-to-date.md)).
 - **One short-lived branch per task**, created from `main`, named `<type>/<issue-key>-<short-slug>`:
   - `feat/PIX-12-signup-page`
   - `fix/PIX-31-feed-duplicate-posts`

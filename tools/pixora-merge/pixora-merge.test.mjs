@@ -31,7 +31,6 @@ const basePr = {
   baseRef: "main",
   defaultBranch: "main",
   headSha: HEAD,
-  upToDate: true,
   mergeable: true,
 };
 const approve = (role, sha = HEAD, at = "2026-12-01T10:00:00Z") => ({
@@ -242,7 +241,7 @@ test("a red main lets only fixes through", () => {
   );
 });
 
-test("state, draft, base, conflicts, staleness and title are all checked", () => {
+test("state, draft, base, conflicts and title are all checked", () => {
   const reasons = evaluate(
     facts({
       pr: {
@@ -251,7 +250,6 @@ test("state, draft, base, conflicts, staleness and title are all checked", () =>
         draft: true,
         baseRef: "dev",
         mergeable: false,
-        upToDate: false,
         title: "Add profile",
       },
     }),
@@ -261,10 +259,18 @@ test("state, draft, base, conflicts, staleness and title are all checked", () =>
     "draft",
     "targets dev",
     "conflicts",
-    "behind main",
     "Conventional Commit",
   ])
     assert.match(reasons, new RegExp(text));
+});
+
+test("a branch behind main merges on its approved commit when it has no conflicts (ADR-0024)", () => {
+  // The gate no longer collects upToDate; passing it pins that the policy ignores staleness.
+  const decision = evaluate(
+    facts({ pr: { ...basePr, upToDate: false, mergeable: true } }),
+  );
+  assert.deepEqual(decision.reasons, []);
+  assert.ok(decision.ok);
 });
 
 test("Dependabot titles have no issue key", () => {
