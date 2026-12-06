@@ -69,6 +69,7 @@ services:
       - "127.0.0.1:8180:8180"
     volumes:
       - ../keycloak/pixora-realm.json:/opt/keycloak/data/import/pixora-realm.json:ro
+      - ../keycloak/themes/pixora:/opt/keycloak/themes/pixora:ro
     networks:
       default:
         aliases:
