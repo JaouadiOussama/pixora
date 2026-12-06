@@ -113,7 +113,7 @@ sequenceDiagram
 ```
 
 - The insert is **idempotent** (insert-if-absent on `sub`), so two parallel first requests can't create two profiles.
-- The `sub` claim is the user's id everywhere in Pixora.
+- The `sub` claim is the user's id everywhere in Pixora: the profile's primary key, the `userId` in other services, events and Redis keys. It is a UUID that Keycloak generates (v4, not the UUIDv7 other ids use); services read it from the JWT and never generate or look it up ([ADR-0026](decisions/0026-user-id-is-the-keycloak-subject.md)).
 - The response includes the user's username and email, as signed up (section 6).
 
 ## 6. Sign-up

@@ -10,7 +10,7 @@ An API or event change is **always two PRs**: the contract in the hub first, the
 ## 1. The contract PR (hub)
 
 - **HTTP:** edit `contracts/openapi/<service>.yaml` (OpenAPI 3.1). **Events:** edit `contracts/asyncapi/<service>.yaml` (AsyncAPI) and the event catalog in `docs/events.md`. **New error:** add it to `contracts/problem-types.md`.
-- Follow the API conventions exactly: `/api/v1/<plural-noun>` paths (the spec documents the public path), camelCase fields, UUIDv7 ids as strings, RFC 3339 UTC times, absent fields omitted, UPPER_SNAKE enums, cursor pagination (`limit`, `cursor`, `{items, nextCursor}`), the status codes in conventions 4.4, every error as `application/problem+json` with `code`.
+- Follow the API conventions exactly: `/api/v1/<plural-noun>` paths (the spec documents the public path), camelCase fields, UUIDv7 ids as strings (the user id is the Keycloak `sub`, ADR-0026), RFC 3339 UTC times, absent fields omitted, UPPER_SNAKE enums, cursor pagination (`limit`, `cursor`, `{items, nextCursor}`), the status codes in conventions 4.4, every error as `application/problem+json` with `code`.
 - Every operation has an `operationId`, a summary, request and response **examples**, and every error response it can return.
 - Every event has a schema for its payload inside the standard envelope, its topic (`pixora.<service>.<aggregate>`), its key (the aggregate id) and an example.
 - Spectral must pass (CI runs it).
