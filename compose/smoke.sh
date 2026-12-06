@@ -31,7 +31,7 @@ set -a && . "$envfile" && set +a
 compose() { docker compose -p "$project" --env-file "$envfile" "$@"; }
 cleanup() {
   [ $? -eq 0 ] || compose logs --tail 30 keycloak 2>&1 || true
-  rm -f "$cookies" "$cookies.headers"
+  rm -f "$cookies" "$cookies.headers" "$cookies.page"
   if $keep; then echo "Stack left running (project $project, env file $envfile)"; return; fi
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   rm -f "$envfile"
@@ -118,10 +118,10 @@ check "wrong password empties the password field (AC4)" grep -q 'name="password"
 # Sign-up (PIXO-24): the registration form, as the gateway opens it with prompt=create. Same cookie
 # handling as the login page. Each call is one sign-up attempt; the answer is the page Keycloak
 # returns, or its headers when the sign-up works (a 302 to the callback).
+register_url="$authorize_url&prompt=create"
 register() { # username, email, password, password confirmation -> the answer's headers and body
   local action
-  login_page_url="$authorize_url&prompt=create"
-  curl -s -D "$cookies.headers" "$login_page_url" >"$cookies.page"
+  curl -s -D "$cookies.headers" "$register_url" >"$cookies.page"
   tr -d '\r' <"$cookies.headers" | sed -n 's/^[Ss]et-[Cc]ookie: *\([^;]*\);.*/\1/p' | paste -sd';' >"$cookies"
   action=$(sed -n 's/.*id="kc-register-form".*action="\([^"]*\)".*/\1/p' "$cookies.page" | head -1 | sed 's/&amp;/\&/g')
   curl -s -i -H "Cookie: $(cat "$cookies")" "$action" --data-urlencode "username=$1" --data-urlencode "email=$2" \
@@ -130,7 +130,7 @@ register() { # username, email, password, password confirmation -> the answer's 
 field_error() { # field, answer -> the error text under that field of the form
   tr -d '\n' <<<"$2" | grep -o "id=\"input-error-$1\"[^<]*<span[^>]*>[^<]*" | sed 's/.*kc-feedback-text">[[:space:]]*//; s/[[:space:]]*$//; s/&#39;/'"'"'/g'
 }
-form=$(curl -s "$authorize_url&prompt=create")
+form=$(curl -s "$register_url")
 check "sign-up form asks for username, email, password and confirmation only (AC1)" test \
   "$(grep -o 'name="[a-zA-Z-]*"' <<<"$form" | grep -v -E 'name="(color-scheme|viewport)"' | sort -u | paste -sd' ')" = \
   'name="email" name="password" name="password-confirm" name="username"'
