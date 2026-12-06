@@ -77,7 +77,7 @@ export function verdictsOn(sha, reviews) {
 }
 
 /**
- * @param input.pr       { state, draft, title, author, baseRef, defaultBranch, headSha, upToDate, mergeable }
+ * @param input.pr       { state, draft, title, author, baseRef, defaultBranch, headSha, mergeable }
  * @param input.files    changed paths
  * @param input.lines    changed lines, counted like the pr-size CI check
  * @param input.reviews  [{ role, verdict, sha, at }] from pixora-review markers
@@ -102,13 +102,10 @@ export function evaluate({
   if (pr.draft) reasons.push("The PR is a draft.");
   if (pr.baseRef !== pr.defaultBranch)
     reasons.push(`The PR targets ${pr.baseRef}, not ${pr.defaultBranch}.`);
+  // A branch behind main is fine: updating it would void its approvals for no gain (ADR-0024).
   if (pr.mergeable === false)
     reasons.push(
       "The PR has merge conflicts: merge origin/main into the branch and resolve them.",
-    );
-  if (!pr.upToDate)
-    reasons.push(
-      `The branch is behind ${pr.defaultBranch}: merge origin/${pr.defaultBranch} into it, then get it reviewed again.`,
     );
   if (!(dependabot ? DEPENDABOT_TITLE : TITLE).test(pr.title)) {
     reasons.push(

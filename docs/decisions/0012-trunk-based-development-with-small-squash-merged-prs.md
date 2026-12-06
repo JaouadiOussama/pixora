@@ -1,6 +1,6 @@
 # 0012. Trunk-based development with small, squash-merged pull requests
 
-- Status: Accepted
+- Status: Accepted; the up-to-date requirement amended by [0024](0024-branches-need-not-be-up-to-date.md)
 - Date: 2026-11-02
 
 ## Context

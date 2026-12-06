@@ -1,0 +1,156 @@
+openapi: 3.1.0
+info:
+  title: Pixora user-service API
+  version: 1.0.0
+  description: |
+    Profiles of the signed-in user and of other users. The paths are the public ones: the gateway
+    forwards them to user-service as the routing map in conventions section 4.2 describes.
+    Errors follow RFC 9457 (conventions section 4.5).
+  contact:
+    name: Pixora
+    url: https://github.com/JaouadiOussama/pixora
+servers:
+  - url: /
+    description: The gateway, on the same origin as pixora-web.
+tags:
+  - name: Users
+    description: Profiles and the signed-in user.
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/me:
+    get:
+      operationId: getCurrentUser
+      tags: [Users]
+      summary: Get the signed-in user
+      description: |
+        Returns the profile of the signed-in user. The first call after sign-up creates the profile
+        (authentication.md section 5), so it never answers 404 for a signed-in user.
+      responses:
+        "200":
+          description: The signed-in user's profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentUser"
+              example:
+                id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f80
+                username: sara.k
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: SESSION
+      description: The httpOnly session cookie the gateway sets at login (authentication.md section 9).
+  schemas:
+    CurrentUser:
+      type: object
+      required: [id, username]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The user's id. Treat it as an opaque string.
+        username:
+          type: string
+          description: The username the user chose at sign-up.
+    Problem:
+      type: object
+      description: An RFC 9457 problem with Pixora's extensions (conventions section 4.5).
+      required: [title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Identifies the problem type; `about:blank` when the status code says it all.
+          default: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+          description: A human-readable explanation. Clients choose their message from `code`, never from this.
+        instance:
+          type: string
+          description: The path of the request.
+        code:
+          type: string
+          description: A stable, machine-readable code in UPPER_SNAKE_CASE.
+        traceId:
+          type: string
+          description: The OpenTelemetry trace id, to find the request in Jaeger.
+  headers:
+    RetryAfter:
+      description: Seconds to wait before retrying.
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  responses:
+    Unauthorized:
+      description: The request has no valid session. The gateway never redirects `/api/**` requests.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            detail: Sign in to use this endpoint.
+            instance: /api/v1/me
+            code: UNAUTHENTICATED
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    TooManyRequests:
+      description: The caller is rate limited by the gateway.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            detail: Too many requests, retry later.
+            instance: /api/v1/me
+            code: RATE_LIMITED
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    InternalServerError:
+      description: An unexpected error. The response never carries internal details.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Internal Server Error
+            status: 500
+            instance: /api/v1/me
+            code: INTERNAL_ERROR
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    ServiceUnavailable:
+      description: A dependency of the service is unavailable.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Service Unavailable
+            status: 503
+            instance: /api/v1/me
+            code: SERVICE_UNAVAILABLE
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
