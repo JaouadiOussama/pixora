@@ -72,7 +72,7 @@ check "brute-force protection is on (temporary lockout)" test \
   "$(jq -c '[.bruteForceProtected, .permanentLockout]' <<<"$realm")" = '[true,false]'
 check "registration is on, with no email to confirm (AC1)" test \
   "$(jq -c '[.registrationAllowed, .verifyEmail]' <<<"$realm")" = '[true,false]'
-check "password policy is length(8) (AC7)" realm_is passwordPolicy "length(8)"
+check "password policy is length(8) and notUsername (AC7)" realm_is passwordPolicy "length(8) and notUsername"
 check "forgot password is off" realm_is resetPasswordAllowed false
 check "login theme is pixora (PIXO-14)" realm_is loginTheme pixora
 
@@ -152,6 +152,8 @@ check "email without a domain is not valid (AC6)" test "$(field_error email "$(r
 check "email without an @ is not valid (AC6)" test "$(field_error email "$(register other.one sara.example.com "$good_password" "$good_password")")" = "Invalid email address."
 check "password under 8 characters says its rule (AC7)" test \
   "$(field_error password "$(register other.one a5@example.com short1 short1)")" = "Invalid password: minimum length 8."
+check "a password equal to the username says so (AC7)" test \
+  "$(field_error password "$(register other.one a7@example.com other.one other.one)")" = "Invalid password: must not be equal to the username."
 check "passwords that don't match say so (AC7)" test \
   "$(field_error password-confirm "$(register other.one a6@example.com "$good_password" "${good_password}x")")" = "Password confirmation doesn't match."
 

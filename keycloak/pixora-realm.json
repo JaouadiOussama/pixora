@@ -95,5 +95,5 @@
       }
     ]
   },
-  "passwordPolicy": "length(8)"
+  "passwordPolicy": "length(8) and notUsername"
 }
