@@ -60,8 +60,15 @@ The three reviewers run on their own runtime, which holds the key of the `pixora
 ## Comments
 
 - Write in English (the Product Owner answers the owner in the owner's language).
-- Lead with the outcome, then the evidence: links to the PR, the CI run, the file and line, the doc or rule.
-- Keep it short and factual. Skip acknowledgements and thanks: every comment can wake another agent.
+- **Write like a teammate in a chat, not a report.** Short sentences, everyday words, active voice, "I" and "you". One idea per sentence. If a simpler word works, use it ([US federal plain language guidelines](https://digital.gov/guides/plain-language/); [GOV.UK: writing for GOV.UK](https://www.gov.uk/guidance/content-design/writing-for-gov-uk)).
+- **Short:** at most 5 lines. First line: what happened or what you need, and from whom. Then up to 3 bullets if needed. A review's findings go on the PR; the issue comment only says the verdict and links to it.
+- **Link instead of retelling.** Don't repeat the diff, the PR description, earlier comments or what you checked when the result is simply "it passes". Give a commit SHA only when it matters (the commit you approved).
+- No filler: no acknowledgements, thanks, hedging or restating the task. Every comment can wake another agent.
+- Plans, grooming checklists and story descriptions follow their skill's shape, in the same plain words.
+
+  Not this: "Security: **approved** PR #11 on `4eb64bd`, with no findings. The PR's 7 files are unchanged since `ded4e42`, and `4eb64bd` is `main` plus exactly those files. CI is green on all four checks…"
+  This: "Approved PR #11 (`4eb64bd`), no security findings. Review: <link>."
+
 - **Comment only when something changed or someone has to act:** a result, a decision, a question, a handover. No status echoes ("nothing new", "still waiting", "I'll handle it"): a comment that mentions an agent starts a full run for it, which reads the whole issue again.
 - **Mention only who has to act next.** Name anyone else in plain text (`Tech Lead`, not a mention link), so they aren't woken.
 - A run that fails on the usage limit needs no comment from anyone: it is restarted from outside the team.
