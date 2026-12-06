@@ -36,6 +36,7 @@ paths:
               example:
                 id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f80
                 username: sara.k
+                email: sara.k@example.com
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
@@ -54,7 +55,7 @@ components:
   schemas:
     CurrentUser:
       type: object
-      required: [id, username]
+      required: [id, username, email]
       properties:
         id:
           type: string
@@ -63,6 +64,10 @@ components:
         username:
           type: string
           description: The username the user chose at sign-up.
+        email:
+          type: string
+          format: email
+          description: The email address the user signed up with. It is not verified in v1.
     Problem:
       type: object
       description: An RFC 9457 problem with Pixora's extensions (conventions section 4.5).
