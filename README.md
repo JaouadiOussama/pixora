@@ -8,7 +8,8 @@ This is the **hub repository**. It holds what all services share (agents working
 - `agents/`: the AI team: how a task moves through it, and the skills every agent follows
 - `templates/`: the starting `CLAUDE.md` for each kind of repository
 - `contracts/`: OpenAPI (sync APIs, checked by Spectral) and AsyncAPI (Kafka events, _coming_)
-- `compose/`: Docker Compose for the full system. _(coming)_
+- `compose/`: Docker Compose for the dev stack (PostgreSQL, Redis, Keycloak so far): [compose/README.md](compose/README.md)
+- `keycloak/`: the `pixora` realm as code, imported when Keycloak starts
 - `e2e/`: Playwright end-to-end tests. _(coming)_
 - `.github/workflows/`: the reusable CI workflows every repository calls ([docs/ci.md](docs/ci.md)). The merge gate the Tech Lead runs is in `tools/pixora-merge`.
 

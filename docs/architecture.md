@@ -100,7 +100,7 @@ Java 25 LTS (virtual threads), Spring Boot 4.1.x for the services (Spring MVC on
 ## 8. Local environment notes
 
 - The dev laptop has ~23 GB RAM, 8 cores and **little free disk**, so keep images, Kafka retention and volumes small.
-- Ports **3000 and 8080 are already used** (Multica) on the dev laptop. Pixora's ports are set when the Compose file is written.
+- Ports **3000 and 8080 are already used** (Multica) on the dev laptop. Pixora's dev stack ([compose/](../compose/README.md)) binds to `127.0.0.1` only: Keycloak `8180`, PostgreSQL `5432`, Redis `6379`; the gateway is expected on `8081`. Browser and gateway reach Keycloak under one issuer, `http://keycloak.localhost:8180/realms/pixora`.
 
 ## 9. Deployment
 
