@@ -276,15 +276,6 @@ export async function main(argv = process.argv.slice(2), log = console.log) {
       `The PR head moved while checking (${fetched.slice(0, 7)} != ${headSha.slice(0, 7)}): run again.`,
     );
   const base = `origin/${defaultBranch}`;
-  const upToDate =
-    spawnSync("git", [
-      "-C",
-      opts.dir,
-      "merge-base",
-      "--is-ancestor",
-      base,
-      headSha,
-    ]).status === 0;
   const files = git(opts.dir, "diff", "--name-only", `${base}...${headSha}`)
     .split("\n")
     .filter(Boolean);
@@ -307,7 +298,6 @@ export async function main(argv = process.argv.slice(2), log = console.log) {
     baseRef: raw.base.ref,
     defaultBranch,
     headSha,
-    upToDate,
     mergeable: raw.mergeable,
   };
   const reviews = collectReviews(repoPath, opts.pr, requireApp);
