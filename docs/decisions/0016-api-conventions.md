@@ -1,6 +1,6 @@
 # 0016. API conventions
 
-- Status: Accepted
+- Status: Accepted; the user id is an exception to the UUIDv7 rule, amended by [0026](0026-user-id-is-the-keycloak-subject.md)
 - Date: 2026-11-03
 
 ## Context
