@@ -18,6 +18,7 @@ import {
   parseArgs,
   report,
   UsageError,
+  withoutDependabotJobs,
 } from "./pixora-merge.mjs";
 
 const HEAD = "a".repeat(40);
@@ -392,6 +393,83 @@ test("CI state from check runs and statuses", () => {
     ciState([], [{ context: "sonar", state: "failure" }]).state,
     "failure",
   );
+});
+
+// The checks GitHub reported on main after f2f174c: Dependabot's security update job failed
+// (event "dynamic") next to a green docs run (event "push").
+const dependabotJob = {
+  name: "Dependabot",
+  status: "completed",
+  conclusion: "failure",
+  check_suite: { id: 1 },
+};
+const docsJob = (conclusion) => ({
+  name: "docs",
+  status: "completed",
+  conclusion,
+  check_suite: { id: 2 },
+});
+const workflowRuns = [
+  {
+    event: "dynamic",
+    path: "dynamic/dependabot/dependabot-updates",
+    check_suite_id: 1,
+  },
+  { event: "push", path: ".github/workflows/docs.yml", check_suite_id: 2 },
+];
+
+test("a failed Dependabot update job doesn't make main red", () => {
+  const runs = withoutDependabotJobs(
+    [dependabotJob, docsJob("success")],
+    workflowRuns,
+  );
+  assert.deepEqual(
+    runs.map((r) => r.name),
+    ["docs"],
+  );
+  assert.equal(ciState(runs, []).state, "success");
+});
+
+test("a failed docs run still makes main red", () => {
+  const runs = withoutDependabotJobs(
+    [dependabotJob, docsJob("failure")],
+    workflowRuns,
+  );
+  assert.deepEqual(ciState(runs, []), { state: "failure", failing: ["docs"] });
+});
+
+test("a failed CodeQL run (event dynamic, not Dependabot) still counts", () => {
+  const codeql = {
+    name: "Analyze (javascript)",
+    status: "completed",
+    conclusion: "failure",
+    check_suite: { id: 4 },
+  };
+  const runs = withoutDependabotJobs(
+    [dependabotJob, codeql],
+    [
+      ...workflowRuns,
+      {
+        event: "dynamic",
+        path: "dynamic/github-code-scanning/codeql",
+        check_suite_id: 4,
+      },
+    ],
+  );
+  assert.deepEqual(ciState(runs, []), {
+    state: "failure",
+    failing: ["Analyze (javascript)"],
+  });
+});
+
+test("check runs outside any workflow run (other apps) still count", () => {
+  const external = {
+    name: "sonar",
+    status: "completed",
+    conclusion: "failure",
+    check_suite: { id: 3 },
+  };
+  assert.deepEqual(withoutDependabotJobs([external], workflowRuns), [external]);
 });
 
 test("arguments are validated", () => {
