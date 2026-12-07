@@ -29,7 +29,7 @@ The standard: [OpenID Connect Core 1.0, section 5.7](https://openid.net/specs/op
 - The user id reveals nothing about when the account was created (UUIDv7 would), and it can't be guessed.
 - The profile table's primary key is random, so inserts land anywhere in its index instead of at the end. The table holds one row per user and is mostly read, so this costs little; the high-volume tables (posts, likes, comments) keep UUIDv7 keys. Their user-id columns are random too, which a normal B-tree index handles well.
 - The user id is tied to this Keycloak realm (`iss`). Moving users to another identity provider, or adding LDAP federation, would change the id format; either needs a new ADR and an id migration.
-- [conventions.md](../conventions.md) (section 1 and 4.3), [authentication.md](../authentication.md) section 5 and the `CurrentUser.id` description in `contracts/openapi/user-service.yaml` now say the same thing. The skills that repeat the id rule (contract-first, spring-backend, postgres-flyway) name the exception.
+- [conventions.md](../conventions.md) (section 1 and 4.3) and [authentication.md](../authentication.md) section 5 now say the same thing. The `CurrentUser.id` description in `contracts/openapi/user-service.yaml` (an opaque string) already fits; naming the `sub` there is a follow-up. The skills that repeat the id rule (contract-first, spring-backend, postgres-flyway) name the exception.
 
 ## Alternatives considered
 
