@@ -166,6 +166,8 @@ The form asks for a **username**, an **email** and a **password typed twice**, n
 
 The user can log in afterwards with their username or their email (the realm allows login with email).
 
+The form is in English, in the Pixora look, and shows one sentence under the field that broke a rule. When a rule fails, the typed username and email stay and both password fields are emptied. Under "This email is already used." the form offers **Log in** and, only while the realm has forgot-password on, **Forgot password?**. The page is the theme's `register.ftl` ([keycloak/themes/README.md](../keycloak/themes/README.md)).
+
 ## 7. Forgot password
 
 1. On the login page the user clicks **Forgot password?** (enabled in the realm).

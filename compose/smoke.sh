@@ -139,23 +139,50 @@ signup=$(register Mia.Lee Mia@Example.com "$good_password" "$good_password")
 check "a sign-up is signed in straight away: redirect to the callback with a code (AC1)" grep -q -E '^[Ll]ocation: http://localhost:8081/login/oauth2/code/keycloak\?.*code=' <<<"$signup"
 mia=$(api "$admin/users?username=mia.lee&exact=true" | jq -c '.[0] | [.username, .email, .requiredActions, .emailVerified]')
 check "the account is stored in lower case, with no required action (AC1, AC2)" test "$mia" = '["mia.lee","mia@example.com",[],false]'
-check "username too short says its length rule (AC3)" test "$(field_error username "$(register ab a1@example.com "$good_password" "$good_password")")" = "Length must be between 3 and 30."
+check "username too short says its length rule (AC3)" test "$(field_error username "$(register ab a1@example.com "$good_password" "$good_password")")" = "The username must be between 3 and 30 characters long."
 check "username too long says its length rule (AC3)" test \
-  "$(field_error username "$(register "$(printf 'a%.0s' {1..31})" a2@example.com "$good_password" "$good_password")")" = "Length must be between 3 and 30."
+  "$(field_error username "$(register "$(printf 'a%.0s' {1..31})" a2@example.com "$good_password" "$good_password")")" = "The username must be between 3 and 30 characters long."
 check "username with a dash says which characters are allowed (AC3)" test \
   "$(field_error username "$(register bad-name a3@example.com "$good_password" "$good_password")")" = "The username can only contain letters, digits, dots and underscores."
 check "username taken in other capitals is already taken, not invalid (AC4)" test \
-  "$(field_error username "$(register Sara.K a4@example.com "$good_password" "$good_password")")" = "Username already exists."
+  "$(field_error username "$(register Sara.K a4@example.com "$good_password" "$good_password")")" = "This username is already taken."
 check "email taken in other capitals is already used (AC5)" test \
-  "$(field_error email "$(register other.one SARA@EXAMPLE.COM "$good_password" "$good_password")")" = "This email is already associated with an existing account."
-check "email without a domain is not valid (AC6)" test "$(field_error email "$(register other.one 'sara@' "$good_password" "$good_password")")" = "Invalid email address."
-check "email without an @ is not valid (AC6)" test "$(field_error email "$(register other.one sara.example.com "$good_password" "$good_password")")" = "Invalid email address."
+  "$(field_error email "$(register other.one SARA@EXAMPLE.COM "$good_password" "$good_password")")" = "This email is already used."
+check "email without a domain is not valid (AC6)" test "$(field_error email "$(register other.one 'sara@' "$good_password" "$good_password")")" = "Enter a valid email address, like name@example.com."
+check "email without an @ is not valid (AC6)" test "$(field_error email "$(register other.one sara.example.com "$good_password" "$good_password")")" = "Enter a valid email address, like name@example.com."
 check "password under 8 characters says its rule (AC7)" test \
-  "$(field_error password "$(register other.one a5@example.com short1 short1)")" = "Invalid password: minimum length 8."
+  "$(field_error password "$(register other.one a5@example.com short1 short1)")" = "The password must have at least 8 characters."
 check "a password equal to the username says so (AC7)" test \
-  "$(field_error password "$(register other.one a7@example.com other.one other.one)")" = "Invalid password: must not be equal to the username."
+  "$(field_error password "$(register other.one a7@example.com other.one other.one)")" = "The password can't be the same as the username."
 check "passwords that don't match say so (AC7)" test \
-  "$(field_error password-confirm "$(register other.one a6@example.com "$good_password" "${good_password}x")")" = "Password confirmation doesn't match."
+  "$(field_error password-confirm "$(register other.one a6@example.com "$good_password" "${good_password}x")")" = "The two passwords don't match."
+
+# The sign-up page itself (PIXO-25): the Pixora look, a way back to "Log in", the typed values kept.
+signup_asset() { # asset path -> HTTP status
+  status "http://keycloak.localhost:8180/resources/$(sed -n 's#.*href="/resources/\([^"]*\)/login/pixora/css/pixora.css".*#\1#p' <<<"$form" | head -1)/login/pixora/$1"
+}
+check "sign-up page title is Pixora" grep -q '<title>Pixora</title>' <<<"$form"
+check "sign-up page loads the Pixora stylesheet" test "$(signup_asset css/pixora.css)" = 200
+check "sign-up page serves the Pixora logo" test "$(signup_asset img/logo.svg)" = 200
+check "sign-up page links to \"Log in\"" grep -q -E 'Already have an account\?[[:space:]]*<a [^>]*>Log in</a>' <<<"$(tr -d '\n' <<<"$form")"
+failed=$(register Kept.Name kept@example.com "$good_password" "${good_password}x")
+check "a failed sign-up keeps the username (AC4)" grep -q 'id="username" name="username" value="Kept.Name"' <<<"$failed"
+check "a failed sign-up keeps the email (AC4)" grep -q 'id="email" name="email" value="kept@example.com"' <<<"$failed"
+check "a failed sign-up empties the password (AC4)" grep -q 'id="password" name="password" value=""' <<<"$failed"
+check "a failed sign-up empties the password confirmation (AC4)" grep -q 'id="password-confirm" name="password-confirm" value=""' <<<"$failed"
+
+# "Email already used" points to "Log in" and, only when the realm allows it, to "Forgot password?" (AC5).
+email_used=$(register other.one SARA@EXAMPLE.COM "$good_password" "$good_password")
+help_links() { tr -d '\n' <<<"$1" | grep -o 'id="email-used-help".*' | sed 's#</div>.*##' | grep -o '<a [^>]*>[^<]*</a>' | sed 's/<[^>]*>//g' | paste -sd'|'; }
+check "an email already used links to \"Log in\" (AC5)" test "$(help_links "$email_used")" = "Log in"
+set_reset_password() { # true | false
+  api "$admin" -X PUT -H 'Content-Type: application/json' -d "$(jq -c ".resetPasswordAllowed = $1" <<<"$realm")"
+}
+set_reset_password true
+email_used=$(register other.one SARA@EXAMPLE.COM "$good_password" "$good_password")
+set_reset_password false
+check "an email already used also links to \"Forgot password?\" when it is allowed (AC5)" test \
+  "$(help_links "$email_used")" = "Log in|Forgot password?"
 
 user_id=$(api "$admin/users?username=sara.k&exact=true" | jq -r '.[0].id')
 check "new users get the realm role user" test \
