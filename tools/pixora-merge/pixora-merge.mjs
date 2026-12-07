@@ -179,14 +179,19 @@ export const NOT_STARTED = /^The job was not started because/;
 
 /**
  * Drops the check runs of Dependabot update jobs. GitHub runs them as workflow runs with the
- * event `dynamic` and reports them on the commit they started from, so a failed update (for
- * example `security_update_not_possible`) would turn `main` red although its CI is green. The
- * event is set by GitHub; a workflow in the repository can't choose it, unlike a check name.
+ * event `dynamic` and a path under `dynamic/dependabot/`, and report them on the commit they
+ * started from, so a failed update (for example `security_update_not_possible`) would turn
+ * `main` red although its CI is green. GitHub sets both fields; a workflow in the repository
+ * can't choose them, unlike a check name. Other `dynamic` runs (CodeQL default setup, Copilot)
+ * keep counting.
  */
-export function withoutDynamicRuns(checkRuns, workflowRuns) {
+export function withoutDependabotJobs(checkRuns, workflowRuns) {
   const dynamic = new Set(
     workflowRuns
-      .filter((w) => w.event === "dynamic")
+      .filter(
+        (w) =>
+          w.event === "dynamic" && w.path?.startsWith("dynamic/dependabot/"),
+      )
       .map((w) => w.check_suite_id),
   );
   return checkRuns.filter((r) => !dynamic.has(r.check_suite?.id));
@@ -204,7 +209,7 @@ function headCi(repoPath, sha, { ignoreDependabotJobs = false } = {}) {
         ),
       ).workflow_runs
     : [];
-  const runs = withoutDynamicRuns(checkRuns, workflowRuns).map((r) => {
+  const runs = withoutDependabotJobs(checkRuns, workflowRuns).map((r) => {
     if (r.conclusion !== "failure" || !r.output?.annotations_count) return r;
     const notes = JSON.parse(
       gh("api", `repos/${repoPath}/check-runs/${r.id}/annotations`),
