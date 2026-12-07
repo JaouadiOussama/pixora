@@ -18,6 +18,7 @@ import {
   parseArgs,
   report,
   UsageError,
+  withoutDynamicRuns,
 } from "./pixora-merge.mjs";
 
 const HEAD = "a".repeat(40);
@@ -392,6 +393,55 @@ test("CI state from check runs and statuses", () => {
     ciState([], [{ context: "sonar", state: "failure" }]).state,
     "failure",
   );
+});
+
+// The checks GitHub reported on main after f2f174c: Dependabot's security update job failed
+// (event "dynamic") next to a green docs run (event "push").
+const dependabotJob = {
+  name: "Dependabot",
+  status: "completed",
+  conclusion: "failure",
+  check_suite: { id: 1 },
+};
+const docsJob = (conclusion) => ({
+  name: "docs",
+  status: "completed",
+  conclusion,
+  check_suite: { id: 2 },
+});
+const workflowRuns = [
+  { event: "dynamic", check_suite_id: 1 },
+  { event: "push", check_suite_id: 2 },
+];
+
+test("a failed Dependabot update job doesn't make main red", () => {
+  const runs = withoutDynamicRuns(
+    [dependabotJob, docsJob("success")],
+    workflowRuns,
+  );
+  assert.deepEqual(
+    runs.map((r) => r.name),
+    ["docs"],
+  );
+  assert.equal(ciState(runs, []).state, "success");
+});
+
+test("a failed docs run still makes main red", () => {
+  const runs = withoutDynamicRuns(
+    [dependabotJob, docsJob("failure")],
+    workflowRuns,
+  );
+  assert.deepEqual(ciState(runs, []), { state: "failure", failing: ["docs"] });
+});
+
+test("check runs outside any workflow run (other apps) still count", () => {
+  const external = {
+    name: "sonar",
+    status: "completed",
+    conclusion: "failure",
+    check_suite: { id: 3 },
+  };
+  assert.deepEqual(withoutDynamicRuns([external], workflowRuns), [external]);
 });
 
 test("arguments are validated", () => {

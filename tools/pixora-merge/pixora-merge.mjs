@@ -177,10 +177,34 @@ function collectReviews(repoPath, pr, requireApp) {
 /** GitHub's annotation on a job it refused to start (for example a billing lock on the account). */
 export const NOT_STARTED = /^The job was not started because/;
 
-function headCi(repoPath, sha) {
-  const runs = JSON.parse(
+/**
+ * Drops the check runs of Dependabot update jobs. GitHub runs them as workflow runs with the
+ * event `dynamic` and reports them on the commit they started from, so a failed update (for
+ * example `security_update_not_possible`) would turn `main` red although its CI is green. The
+ * event is set by GitHub; a workflow in the repository can't choose it, unlike a check name.
+ */
+export function withoutDynamicRuns(checkRuns, workflowRuns) {
+  const dynamic = new Set(
+    workflowRuns
+      .filter((w) => w.event === "dynamic")
+      .map((w) => w.check_suite_id),
+  );
+  return checkRuns.filter((r) => !dynamic.has(r.check_suite?.id));
+}
+
+function headCi(repoPath, sha, { ignoreDependabotJobs = false } = {}) {
+  const checkRuns = JSON.parse(
     gh("api", `repos/${repoPath}/commits/${sha}/check-runs?per_page=100`),
-  ).check_runs.map((r) => {
+  ).check_runs;
+  const workflowRuns = ignoreDependabotJobs
+    ? JSON.parse(
+        gh(
+          "api",
+          `repos/${repoPath}/actions/runs?head_sha=${sha}&per_page=100`,
+        ),
+      ).workflow_runs
+    : [];
+  const runs = withoutDynamicRuns(checkRuns, workflowRuns).map((r) => {
     if (r.conclusion !== "failure" || !r.output?.annotations_count) return r;
     const notes = JSON.parse(
       gh("api", `repos/${repoPath}/check-runs/${r.id}/annotations`),
@@ -303,7 +327,9 @@ export async function main(argv = process.argv.slice(2), log = console.log) {
   const reviews = collectReviews(repoPath, opts.pr, requireApp);
   const checks = headCi(repoPath, headSha);
   const mainSha = git(opts.dir, "rev-parse", base);
-  const mainRed = headCi(repoPath, mainSha).state === "failure";
+  const mainRed =
+    headCi(repoPath, mainSha, { ignoreDependabotJobs: true }).state ===
+    "failure";
 
   // Run the repository's checks locally only when CI didn't run and nothing else already refuses.
   let local = { ran: false };
