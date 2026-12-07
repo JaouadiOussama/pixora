@@ -10,7 +10,11 @@
 <!-- template: register.ftl -->
 
     <#if section = "header">
-        ${msg("registerTitle")}
+        <#if messageHeader??>
+            ${msg(messageHeader)}
+        <#else>
+            ${msg("registerTitle")}
+        </#if>
     <#elseif section = "form">
         <form id="kc-register-form" class="${properties.kcFormClass!}" action="${url.registrationAction}" method="post" novalidate="novalidate">
             <@userProfileCommons.userProfileFormFields; callback, attribute>

@@ -158,12 +158,9 @@ check "passwords that don't match say so (AC7)" test \
   "$(field_error password-confirm "$(register other.one a6@example.com "$good_password" "${good_password}x")")" = "The two passwords don't match."
 
 # The sign-up page itself (PIXO-25): the Pixora look, a way back to "Log in", the typed values kept.
-signup_asset() { # asset path -> HTTP status
-  status "http://keycloak.localhost:8180/resources/$(sed -n 's#.*href="/resources/\([^"]*\)/login/pixora/css/pixora.css".*#\1#p' <<<"$form" | head -1)/login/pixora/$1"
-}
 check "sign-up page title is Pixora" grep -q '<title>Pixora</title>' <<<"$form"
-check "sign-up page loads the Pixora stylesheet" test "$(signup_asset css/pixora.css)" = 200
-check "sign-up page serves the Pixora logo" test "$(signup_asset img/logo.svg)" = 200
+check "sign-up page loads the Pixora stylesheet" test "$(login_theme_asset "$form" css/pixora.css)" = 200
+check "sign-up page serves the Pixora logo" test "$(login_theme_asset "$form" img/logo.svg)" = 200
 check "sign-up page links to \"Log in\"" grep -q -E 'Already have an account\?[[:space:]]*<a [^>]*>Log in</a>' <<<"$(tr -d '\n' <<<"$form")"
 failed=$(register Kept.Name kept@example.com "$good_password" "${good_password}x")
 check "a failed sign-up keeps the username (AC4)" grep -q 'id="username" name="username" value="Kept.Name"' <<<"$failed"
