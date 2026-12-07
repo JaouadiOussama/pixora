@@ -23,6 +23,7 @@ Every agent works through the owner's GitHub account, so to GitHub an agent _is_
 - **Required status checks**, from GitHub Actions only (so another app can't report them):
   - Hub (since 2026-12-05): `docs`, `checks / pr-title`, `checks / pr-size`, `checks / dependency-review`.
   - `pixora-user-service` (since 2026-12-06): `build / build`, `image / image`, `pr-checks / pr-title`, `pr-checks / pr-size`, `pr-checks / dependency-review`.
+  - `pixora-web` (since 2026-12-07): the same five as `pixora-user-service`.
   - The other repositories get their CI checks added once their first CI run has reported them on `main`. A check that never reports would block every PR.
   - Later, the `merge-gate` check (the same policy as `pixora-merge`), when its workflow exists.
 - **Branches don't have to be up to date before merging.** Updating a branch changes its head commit, and every approval is tied to the head commit, so each update would mean a new review round. Squash merges and linear history already refuse a PR that conflicts with `main`, and `main`'s own CI catches the rare clean-merge break ([ADR-0024](decisions/0024-branches-need-not-be-up-to-date.md); [GitHub: about protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging)). `pixora-merge` follows the same rule.
