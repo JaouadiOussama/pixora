@@ -1,6 +1,22 @@
-# Pixora dev stack: PostgreSQL, Redis and Keycloak with the `pixora` realm imported.
+# Pixora dev stack: PostgreSQL, Redis, Keycloak with the `pixora` realm imported, and the gateway, user-service and web.
 # Start: copy .env.example to .env, fill in every value (compose refuses to start while one is missing), then `docker compose up -d --wait`.
+# Only the gateway is published to the host (http://localhost:8081); user-service and web are reachable on the Compose network only.
 name: pixora
+
+# The Java images have bash and no curl: open the port with bash, as for Keycloak below.
+x-spring-healthcheck: &spring-healthcheck
+  test:
+    - CMD
+    - bash
+    - -c
+    - >-
+      exec 3<>/dev/tcp/127.0.0.1/8080 &&
+      printf 'GET /actuator/health HTTP/1.0\r\n\r\n' >&3 &&
+      grep -q '"status":"UP"' <&3
+  interval: 5s
+  timeout: 3s
+  retries: 20
+  start_period: 20s
 
 services:
   postgres:
@@ -9,6 +25,7 @@ services:
       POSTGRES_USER: ${POSTGRES_ADMIN_USER}
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in compose/.env}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in compose/.env}
+      PIXORA_USER_DB_PASSWORD: ${PIXORA_USER_DB_PASSWORD:?set PIXORA_USER_DB_PASSWORD in compose/.env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -72,6 +89,9 @@ services:
       - ../keycloak/themes/pixora:/opt/keycloak/themes/pixora:ro
     networks:
       default:
+        # A fixed address: the gateway's HTTP client resolves every *.localhost name to loopback
+        # and ignores the alias, so the gateway gets this address in extra_hosts.
+        ipv4_address: 172.30.57.10
         aliases:
           - keycloak.localhost
     healthcheck:
@@ -86,6 +106,67 @@ services:
       timeout: 5s
       retries: 40
       start_period: 20s
+
+  user-service:
+    # Use a local image with USER_SERVICE_IMAGE=pixora-user-service:local (compose/README.md).
+    image: ${USER_SERVICE_IMAGE:-ghcr.io/jaouadioussama/pixora-user-service:main}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/pixora_user
+      SPRING_DATASOURCE_USERNAME: pixora_user
+      SPRING_DATASOURCE_PASSWORD: ${PIXORA_USER_DB_PASSWORD:?set PIXORA_USER_DB_PASSWORD in compose/.env}
+      # The same issuer the gateway uses; the keys are fetched from it through the network alias.
+      JWT_ISSUER_URI: http://keycloak.localhost:8180/realms/pixora
+    healthcheck: *spring-healthcheck
+
+  web:
+    # Use a local image with WEB_IMAGE=pixora-web:local (compose/README.md).
+    image: ${WEB_IMAGE:-ghcr.io/jaouadioussama/pixora-web:main}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  gateway:
+    # Use a local image with GATEWAY_IMAGE=pixora-gateway:local (compose/README.md).
+    image: ${GATEWAY_IMAGE:-ghcr.io/jaouadioussama/pixora-gateway:main}
+    depends_on:
+      redis:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    extra_hosts:
+      - "keycloak.localhost:172.30.57.10"
+    environment:
+      KEYCLOAK_ISSUER_URI: http://keycloak.localhost:8180/realms/pixora
+      PIXORA_BFF_SECRET: ${PIXORA_BFF_SECRET:?set PIXORA_BFF_SECRET in compose/.env}
+      USER_SERVICE_URL: http://user-service:8080
+      WEB_URL: http://web:8080
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in compose/.env}
+      # Shorten it (for example 1m) to check the 30-minute rule by hand (README).
+      SESSION_IDLE_TIMEOUT: ${SESSION_IDLE_TIMEOUT:-30m}
+      # The browser talks plain http to localhost.
+      SESSION_COOKIE_SECURE: "false"
+    ports:
+      # The realm's redirect URI is http://localhost:8081/login/oauth2/code/keycloak.
+      - "127.0.0.1:8081:8080"
+    healthcheck: *spring-healthcheck
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.57.0/24
 
 volumes:
   postgres-data:
