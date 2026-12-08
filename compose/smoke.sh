@@ -78,8 +78,9 @@ check "registration is on, with no email to confirm (AC1)" test \
 check "password policy is length(8), notUsername and the common-password list (AC7)" realm_is passwordPolicy \
   "length(8) and notUsername and passwordBlacklist(pixora-common-passwords.txt)"
 blacklist=../keycloak/vendor/password-blacklists
-check "the common-password list has 3000+ entries, all lower case and 8+ characters (ASVS 6.2.4)" test \
-  "$(awk 'length($0) >= 8 && $0 == tolower($0)' $blacklist/pixora-common-passwords.txt | wc -l)" -ge 3000
+check "the common-password list has 3000+ entries (ASVS 6.2.4)" test "$(wc -l <$blacklist/pixora-common-passwords.txt)" -ge 3000
+check "every entry of the list is lower case and 8+ characters" test \
+  "$(awk 'length($0) < 8 || $0 != tolower($0)' $blacklist/pixora-common-passwords.txt | wc -l)" -eq 0
 check "the common-password list matches the SHA-256 in its README" test \
   "$(sha256sum $blacklist/pixora-common-passwords.txt | cut -d' ' -f1)" = \
   "$(grep -o '[0-9a-f]\{64\}' $blacklist/README.md | head -1)"
