@@ -1,0 +1,2 @@
+# Third-party data we did not write; the reviewer checks it by its provenance in the folder README, not line by line (ADR-0028).
+keycloak/vendor/**/*.txt linguist-vendored

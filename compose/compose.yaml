@@ -87,6 +87,7 @@ services:
     volumes:
       - ../keycloak/pixora-realm.json:/opt/keycloak/data/import/pixora-realm.json:ro
       - ../keycloak/themes/pixora:/opt/keycloak/themes/pixora:ro
+      - ../keycloak/vendor/password-blacklists:/opt/keycloak/data/password-blacklists:ro
     networks:
       default:
         # A fixed address: the gateway's HTTP client resolves every *.localhost name to loopback

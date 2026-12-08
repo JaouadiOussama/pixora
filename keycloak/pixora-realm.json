@@ -95,5 +95,5 @@
       }
     ]
   },
-  "passwordPolicy": "length(8) and notUsername"
+  "passwordPolicy": "length(8) and notUsername and passwordBlacklist(pixora-common-passwords.txt)"
 }
