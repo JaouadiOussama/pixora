@@ -14,6 +14,7 @@ issuer=http://keycloak.localhost:8180/realms/pixora
 admin=http://keycloak.localhost:8180/admin/realms/pixora
 envfile=$(mktemp)
 cookies=$(mktemp) # the login page's cookies and, next to it, its response headers
+jar=$(mktemp) # the gateway's session cookie
 failures=0
 
 secret() { openssl rand -hex 16; }
@@ -21,17 +22,19 @@ cat >"$envfile" <<ENV
 POSTGRES_ADMIN_USER=pixora
 POSTGRES_ADMIN_PASSWORD=$(secret)
 KEYCLOAK_DB_PASSWORD=$(secret)
+PIXORA_USER_DB_PASSWORD=$(secret)
 REDIS_PASSWORD=$(secret)
 KEYCLOAK_ADMIN_USER=admin
 KEYCLOAK_ADMIN_PASSWORD=$(secret)
 PIXORA_BFF_SECRET=$(secret)
+SESSION_IDLE_TIMEOUT=10s
 ENV
 set -a && . "$envfile" && set +a
 
 compose() { docker compose -p "$project" --env-file "$envfile" "$@"; }
 cleanup() {
-  [ $? -eq 0 ] || compose logs --tail 30 keycloak 2>&1 || true
-  rm -f "$cookies" "$cookies.headers" "$cookies.page"
+  [ $? -eq 0 ] || compose logs --tail 30 keycloak gateway user-service 2>&1 || true
+  rm -f "$jar" "$cookies" "$cookies.headers" "$cookies.page"
   if $keep; then echo "Stack left running (project $project, env file $envfile)"; return; fi
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   rm -f "$envfile"
@@ -209,6 +212,49 @@ check "create-test-user.sh refuses to run without a password" test \
 check "create-test-user.sh creates a verified user" test \
   "$(TEST_USER_PASSWORD=$(secret) ./create-test-user.sh qa.user qa@example.com >/dev/null &&
     api "$admin/users?username=qa.user&exact=true" | jq -c '[.[0].email, .[0].emailVerified]')" = '["qa@example.com",true]'
+
+# The login through the gateway, as a browser does it (PIXO-19): the gateway's login entry, Keycloak's
+# form, the callback, then the current user. The helper reuses the Keycloak cookie handling above.
+gateway=http://localhost:8081
+gateway_login() { # username, password, cookie jar -> the current user, or Keycloak's page when it refuses
+  local entry action callback
+  : >"$3"
+  entry=$(curl -s -c "$3" -o /dev/null -w '%{redirect_url}' "$gateway/oauth2/authorization/keycloak")
+  curl -s -D "$cookies.headers" "$entry" >"$cookies.page"
+  tr -d '\r' <"$cookies.headers" | sed -n 's/^[Ss]et-[Cc]ookie: *\([^;]*\);.*/\1/p' | paste -sd';' >"$cookies"
+  action=$(form_action "$(cat "$cookies.page")")
+  callback=$(curl -s -o "$cookies.page" -w '%{redirect_url}' -H "Cookie: $(cat "$cookies")" "$action" \
+    --data-urlencode "username=$1" --data-urlencode "password=$2")
+  if [ -z "$callback" ]; then cat "$cookies.page"; return; fi
+  curl -s -b "$3" -c "$3" -o /dev/null "$callback"
+  curl -s -b "$3" "$gateway/api/v1/me"
+}
+login_password=$(secret)
+TEST_USER_PASSWORD=$login_password ./create-test-user.sh login.user login@example.com >/dev/null
+
+check "postgres has the pixora_user role and database, closed to other roles" test \
+  "$(PGPASSWORD=$PIXORA_USER_DB_PASSWORD compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U pixora_user -d pixora_user -Atc 'select current_user' 2>&1)" = pixora_user
+check "pixora_user is not open to the keycloak role" test \
+  "$(PGPASSWORD=$KEYCLOAK_DB_PASSWORD compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U keycloak -d pixora_user -Atc 'select 1' >/dev/null 2>&1; echo $?)" != 0
+check "gateway, user-service and web are healthy" test \
+  "$(compose ps --format '{{.Service}} {{.Health}}' gateway user-service web | sort | paste -sd',')" = "gateway healthy,user-service healthy,web healthy"
+check "only the gateway of the three is published, on 8081" test \
+  "$(compose config --format json | jq -c '[[.services.gateway.ports[0] | .published, .host_ip], .services["user-service"].ports, .services.web.ports]')" = '[["8081","127.0.0.1"],null,null]'
+check "the app is served through the gateway" grep -q '<app-root' <<<"$(curl -s "$gateway/")"
+check "no session: the current user is 401 (AC6)" test "$(status "$gateway/api/v1/me")" = 401
+check "the login redirect asks Keycloak for the password again (AC8)" test \
+  "$(curl -s -o /dev/null -w '%{redirect_url}' "$gateway/oauth2/authorization/keycloak" | grep -c 'prompt=login')" = 1
+check "login with the username shows the username (AC1)" test "$(gateway_login login.user "$login_password" "$jar" | jq -r .username)" = login.user
+check "a reload keeps the session (AC7)" test "$(curl -s -b "$jar" "$gateway/api/v1/me" | jq -r .username)" = login.user
+check "login with the email shows the username (AC2)" test "$(gateway_login login@example.com "$login_password" "$jar" | jq -r .username)" = login.user
+check "login with other capitals shows the username (AC3)" test "$(gateway_login Login.User "$login_password" "$jar" | jq -r .username)" = login.user
+check "a wrong password gets Keycloak's message and no session (AC4)" test \
+  "$(message "$(gateway_login login.user wrong-password-3 "$jar")")" = "Invalid username or password."
+check "an unknown user gets the same message (AC5)" test \
+  "$(message "$(gateway_login nobody.here wrong-password-4 "$jar")")" = "Invalid username or password."
+gateway_login login.user "$login_password" "$jar" >/dev/null
+sleep 12
+check "after the idle timeout the current user is 401 again (AC8)" test "$(status -b "$jar" "$gateway/api/v1/me")" = 401
 
 if [ "$failures" -gt 0 ]; then echo "$failures check(s) failed"; exit 1; fi
 echo "All checks passed"
