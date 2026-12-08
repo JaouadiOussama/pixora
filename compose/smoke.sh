@@ -236,8 +236,10 @@ check "pixora_user can log in to its own database" test \
   "$(PGPASSWORD=$PIXORA_USER_DB_PASSWORD compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U pixora_user -d pixora_user -Atc 'select current_user' 2>&1)" = pixora_user
 check "the keycloak role cannot open the pixora_user database" test \
   "$(PGPASSWORD=$KEYCLOAK_DB_PASSWORD compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U keycloak -d pixora_user -Atc 'select 1' >/dev/null 2>&1; echo $?)" != 0
-check "the pixora_user role cannot open the keycloak database" test \
-  "$(PGPASSWORD=$PIXORA_USER_DB_PASSWORD compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U pixora_user -d keycloak -Atc 'select 1' >/dev/null 2>&1; echo $?)" != 0
+for database in keycloak postgres "$POSTGRES_ADMIN_USER"; do
+  check "the pixora_user role cannot open the $database database" test \
+    "$(PGPASSWORD=$PIXORA_USER_DB_PASSWORD compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U pixora_user -d "$database" -Atc 'select 1' >/dev/null 2>&1; echo $?)" != 0
+done
 check "gateway, user-service and web are healthy" test \
   "$(compose ps --format '{{.Service}} {{.Health}}' gateway user-service web | sort | paste -sd',')" = "gateway healthy,user-service healthy,web healthy"
 check "only the gateway of the three is published, on 8081" test \
