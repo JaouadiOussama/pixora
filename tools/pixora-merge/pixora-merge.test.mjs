@@ -14,9 +14,9 @@ import {
 import {
   ciState,
   countLines,
-  generatedPaths,
   parseArgs,
   report,
+  uncountedPaths,
   UsageError,
   withoutDependabotJobs,
 } from "./pixora-merge.mjs";
@@ -317,7 +317,7 @@ test("lines are counted like the pr-size check", () => {
   );
 });
 
-test("a .gitattributes added by the PR itself excludes its generated files", () => {
+test("a .gitattributes added by the PR itself excludes its generated and vendored files", () => {
   const dir = mkdtempSync(join(tmpdir(), "pixora-merge-test-"));
   const git = (...args) =>
     execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
@@ -335,9 +335,11 @@ test("a .gitattributes added by the PR itself excludes its generated files", () 
     writeFileSync(join(dir, ".mvn/wrapper/maven-wrapper.properties"), "a=b\n");
     writeFileSync(join(dir, "App.java"), "class App {}\n");
     writeFileSync(join(dir, " spaced.txt"), "x\n");
+    mkdirSync(join(dir, "vendor"));
+    writeFileSync(join(dir, "vendor/list.txt"), "x\n");
     writeFileSync(
       join(dir, ".gitattributes"),
-      "mvnw linguist-generated\n.mvn/wrapper/** linguist-generated\n*spaced.txt linguist-generated\n",
+      "mvnw linguist-generated\n.mvn/wrapper/** linguist-generated\n*spaced.txt linguist-generated\nvendor/** linguist-vendored\n",
     );
     git("add", "-A");
     git("commit", "--quiet", "-m", "pr");
@@ -350,13 +352,56 @@ test("a .gitattributes added by the PR itself excludes its generated files", () 
       "mvnw",
       ".mvn/wrapper/maven-wrapper.properties",
       "App.java",
+      "vendor/list.txt",
     ];
-    assert.deepEqual([...generatedPaths(dir, head, paths)].sort(), [
+    assert.deepEqual([...uncountedPaths(dir, head, paths)].sort(), [
       " spaced.txt",
       ".mvn/wrapper/maven-wrapper.properties",
       "mvnw",
+      "vendor/list.txt",
     ]);
     assert.equal(git("status", "--porcelain"), "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a big file marked linguist-vendored passes the size check, the same file unmarked is refused", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pixora-merge-test-"));
+  const git = (...args) =>
+    execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+  const sizeReasons = (sha) => {
+    const numstat = git("diff", "--numstat", `main...${sha}`);
+    const paths = numstat.split("\n").map((line) => line.split("\t")[2]);
+    const skipped = uncountedPaths(dir, sha, paths);
+    const lines = countLines(numstat, (path) => skipped.has(path));
+    return evaluate(facts({ lines })).reasons.filter((r) =>
+      r.includes("changed lines"),
+    );
+  };
+  try {
+    git("init", "--quiet", "--initial-branch=main");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
+    writeFileSync(join(dir, "README.md"), "base\n");
+    git("add", "-A");
+    git("commit", "--quiet", "-m", "base");
+    const bigList = Array.from({ length: 3000 }, (_, i) => `word${i}\n`).join(
+      "",
+    );
+    for (const [branch, attributes] of [
+      ["vendored", "vendor/list.txt linguist-vendored\n"],
+      ["unmarked", ""],
+    ]) {
+      git("checkout", "--quiet", "-b", branch, "main");
+      mkdirSync(join(dir, "vendor"));
+      writeFileSync(join(dir, "vendor/list.txt"), bigList);
+      writeFileSync(join(dir, ".gitattributes"), attributes);
+      git("add", "-A");
+      git("commit", "--quiet", "-m", branch);
+    }
+    assert.deepEqual(sizeReasons("vendored"), []);
+    assert.match(sizeReasons("unmarked")[0], /over the 800-line limit/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
