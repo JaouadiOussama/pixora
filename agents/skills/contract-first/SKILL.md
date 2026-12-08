@@ -27,6 +27,7 @@ An API or event change is **always two PRs**: the contract in the hub first, the
 
 - Starts after the contract PR is merged.
 - Controllers are written by hand to match the spec; **contract tests** (`*IT`) validate real responses (status, headers, body) and produced/consumed events against the merged contract.
+- The same PR moves `pixora.contracts.ref` in `pom.xml` to a hub `main` commit that contains the merged contract; the build downloads the contract from there ([ADR-0027](../../../docs/decisions/0027-contract-tests-read-the-hub-at-a-pinned-commit.md)).
 - The service's `/v1/...` paths are what the gateway forwards after removing `/api` (routing map in conventions 4.2). A new public path also needs a gateway route: a separate pixora-gateway sub-issue.
 
 ## 4. The frontend PR (pixora-web)

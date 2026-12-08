@@ -109,9 +109,10 @@ Every repo has a PR template with:
 | **Unit** (most tests) | Domain logic and services, without Spring                                                             | JUnit Jupiter (as managed by Spring Boot), AssertJ, Mockito | `test` (Surefire), classes named `*Test` |
 | **Slice**             | One layer with a minimal Spring context: web layer, repositories                                      | `@WebMvcTest` + MockMvc, `@DataJpaTest`                     | `test`, `*Test`                          |
 | **Integration**       | The service with real infrastructure: PostgreSQL, Kafka, Redis, Elasticsearch, Keycloak, SeaweedFS    | `@SpringBootTest` + Testcontainers + `@ServiceConnection`   | `verify` (Failsafe), classes named `*IT` |
-| **Contract**          | HTTP responses match the hub's OpenAPI spec; published and consumed events match the AsyncAPI schemas | An OpenAPI / JSON Schema validator in tests                 | `verify`, `*IT`                          |
+| **Contract**          | HTTP responses match the hub's OpenAPI spec; published and consumed events match the AsyncAPI schemas | openapi-request-validator; networknt for events             | `verify`, `*IT`                          |
 | **Architecture**      | Layout and dependency rules ([conventions.md](conventions.md#2-java-code-layout))                     | ArchUnit                                                    | `test`, `*Test`                          |
 
+- **Contracts at a pinned hub commit.** The build downloads the contract files from the hub commit named by `pixora.contracts.ref` in `pom.xml`; the PR that implements a contract change moves it ([ADR-0027](decisions/0027-contract-tests-read-the-hub-at-a-pinned-commit.md)).
 - **Real engines only.** Integration tests never use H2 or other in-memory stand-ins; they hide bugs that only appear on the real database or broker.
 - Testcontainers containers are started **once per test JVM** and shared by the test classes (singleton container pattern), so the suite stays fast.
 - Async behaviour (Kafka consumers, the outbox relay) is tested with **Awaitility**, never with `Thread.sleep`.

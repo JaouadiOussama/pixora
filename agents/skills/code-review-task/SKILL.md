@@ -30,7 +30,7 @@ Go through the whole diff, file by file, and check:
 2. **Correctness:** the code does what the acceptance criteria say, including error cases, empty and boundary inputs, concurrency (two requests at once), retries and duplicates (idempotency, Kafka redelivery), time zones (UTC `Instant`).
 3. **Tests:** every test in the grooming comment exists; tests prove behaviour (they would fail if the feature broke); the right layer is used; no test was weakened, skipped or deleted to pass; a bug fix has a reproducing test; integration tests use real engines, Awaitility for async, no `Thread.sleep`.
 4. **Architecture and conventions:** `docs/architecture.md` (service ownership, no shared tables, events through the outbox, sync calls through Resilience4j), `docs/conventions.md` (layout, names, API rules, Angular patterns) and the ADRs. Anything that contradicts a doc is blocking unless an ADR changed it.
-5. **Contracts:** responses and events match the hub contracts; the contract PR was merged first.
+5. **Contracts:** responses and events match the hub contracts; the contract PR was merged first; a moved `pixora.contracts.ref` is a full SHA on the hub's `main` ([ADR-0027](../../../docs/decisions/0027-contract-tests-read-the-hub-at-a-pinned-commit.md)).
 6. **Security and data basics:** the caller is allowed to do this to this resource (ownership checks); input is validated; nothing sensitive is logged or returned; no secrets.
 7. **Readability:** names say what things do; no dead code, debug output or unexplained TODOs; comments explain why, not what.
 8. **The PR itself:** title, body (goal, out of scope, how tested), size ≤ 400 lines (≤ 800 with `size/L`).

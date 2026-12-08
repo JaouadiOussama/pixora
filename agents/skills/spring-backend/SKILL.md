@@ -45,7 +45,7 @@ Java 25, Spring Boot 4.1 (gateway: 4.0 + Spring Cloud 2025.1), Maven wrapper (`.
 | Web slice    | `@WebMvcTest` + MockMvc (gateway: `WebTestClient`)                                                    | `*Test` |
 | JPA slice    | `@DataJpaTest` with Testcontainers PostgreSQL                                                         | `*Test` |
 | Integration  | `@SpringBootTest` + Testcontainers + `@ServiceConnection`, singleton containers, Awaitility for async | `*IT`   |
-| Contract     | Responses / events validated against the hub's OpenAPI / AsyncAPI                                     | `*IT`   |
+| Contract     | Responses / events validated against the hub's OpenAPI / AsyncAPI at the pinned commit (ADR-0027)     | `*IT`   |
 | Architecture | ArchUnit rules from conventions section 2                                                             | `*Test` |
 
 - Test names: `shouldDoXWhenY()`, body in given / when / then blocks.
