@@ -57,12 +57,13 @@ const ghJson = (path) =>
 const git = (dir, ...args) => sh("git", ["-C", dir, ...args]);
 
 /**
- * The paths marked `linguist-generated` in the `.gitattributes` of commit `sha`, not of the
- * checkout in `dir` (which is on main, so it misses a `.gitattributes` the PR adds or changes).
+ * The paths marked `linguist-generated` or `linguist-vendored` (ADR-0028) in the `.gitattributes`
+ * of commit `sha`, not of the checkout in `dir` (which is on main, so it misses a `.gitattributes`
+ * the PR adds or changes). The size rule doesn't count them.
  * `git check-attr --source` needs git 2.40, so the commit is loaded into a throwaway index and
  * read with `--cached`.
  */
-export function generatedPaths(dir, sha, paths) {
+export function uncountedPaths(dir, sha, paths) {
   const tmp = mkdtempSync(join(tmpdir(), "pixora-merge-attr-"));
   try {
     const env = { ...process.env, GIT_INDEX_FILE: join(tmp, "index") };
@@ -78,6 +79,7 @@ export function generatedPaths(dir, sha, paths) {
         "-z",
         "--stdin",
         "linguist-generated",
+        "linguist-vendored",
       ],
       {
         env,
@@ -87,17 +89,17 @@ export function generatedPaths(dir, sha, paths) {
       },
     );
     const fields = out.split("\0");
-    const generated = new Set();
+    const uncounted = new Set();
     for (let i = 0; i + 2 < fields.length; i += 3)
-      if (["set", "true"].includes(fields[i + 2])) generated.add(fields[i]);
-    return generated;
+      if (["set", "true"].includes(fields[i + 2])) uncounted.add(fields[i]);
+    return uncounted;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
 }
 
-/** Lines added + deleted, counted like the pr-size CI check (no binaries, lockfiles, snapshots, generated files). */
-export function countLines(numstat, isGenerated) {
+/** Lines added + deleted, counted like the pr-size CI check (no binaries, lockfiles, snapshots, generated or vendored files). */
+export function countLines(numstat, isUncounted) {
   let total = 0;
   for (const line of numstat.split("\n").filter(Boolean)) {
     const [added, deleted, path] = line.split("\t");
@@ -108,7 +110,7 @@ export function countLines(numstat, isGenerated) {
       )
     )
       continue;
-    if (isGenerated(path)) continue;
+    if (isUncounted(path)) continue;
     total += Number(added) + Number(deleted);
   }
   return total;
@@ -309,7 +311,7 @@ export async function main(argv = process.argv.slice(2), log = console.log) {
     .split("\n")
     .filter(Boolean);
   const numstat = git(opts.dir, "diff", "--numstat", `${base}...${headSha}`);
-  const generated = generatedPaths(
+  const uncounted = uncountedPaths(
     opts.dir,
     headSha,
     numstat
@@ -317,7 +319,7 @@ export async function main(argv = process.argv.slice(2), log = console.log) {
       .filter(Boolean)
       .map((line) => line.split("\t")[2]),
   );
-  const lines = countLines(numstat, (path) => generated.has(path));
+  const lines = countLines(numstat, (path) => uncounted.has(path));
 
   const pr = {
     state: raw.state,

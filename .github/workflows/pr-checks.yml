@@ -67,15 +67,18 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           # Lines added + deleted, tests included. Not counted: binary files, lockfiles, snapshots,
-          # and files the repository marks as generated in .gitattributes (linguist-generated).
+          # and files the repository marks in .gitattributes as generated (linguist-generated) or as
+          # vendored third-party data (linguist-vendored, ADR-0028).
           total=0
           while IFS=$'\t' read -r added deleted path; do
             [[ "$added" == "-" ]] && continue
             case "$path" in
               package-lock.json|*/package-lock.json|pnpm-lock.yaml|yarn.lock|*.snap|*/__snapshots__/*) continue ;;
             esac
-            generated=$(git check-attr linguist-generated -- "$path" | awk -F': ' '{print $3}')
+            generated=$(git check-attr linguist-generated -- "$path" | awk -F': ' '{print $NF}')
             [[ "$generated" == "set" || "$generated" == "true" ]] && continue
+            vendored=$(git check-attr linguist-vendored -- "$path" | awk -F': ' '{print $NF}')
+            [[ "$vendored" == "set" || "$vendored" == "true" ]] && continue
             total=$((total + added + deleted))
           done < <(git diff --numstat "$BASE...$HEAD")
           echo "lines=$total" >> "$GITHUB_OUTPUT"
