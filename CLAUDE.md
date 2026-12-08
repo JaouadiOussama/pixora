@@ -36,6 +36,7 @@ Node 26 (`.nvmrc`), Docker, and `jq`, `curl` and `openssl` for the scripts in `c
 | Install the runtime's subagents (as root)     | `install -D -o multica-agent -g multica-agent -m 0644 agents/subagents/Explore.md /home/multica-agent/.claude/agents/Explore.md` |
 | Start the dev stack (compose/README.md)       | `cd compose && cp -n .env.example .env`, fill in `.env`, then `docker compose up -d --wait`                                      |
 | Smoke-test the stack and the realm            | `compose/smoke.sh` (stop the dev stack first; same ports)                                                                        |
+| End-to-end tests (e2e/README.md)              | `cd e2e && npm ci && npx playwright install chromium && npm test`                                                                |
 | Merge a PR through the merge gate (Tech Lead) | `node tools/pixora-merge/pixora-merge.mjs --repo <r> --pr <n> --dir <checkout>`                                                  |
 
 ## Rules

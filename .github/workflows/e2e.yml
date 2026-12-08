@@ -1,0 +1,97 @@
+# The Playwright tests in e2e/ against the dev Compose stack built from the `:main` images, on every
+# hub pull request, nightly and on demand. The same steps run locally: e2e/README.md.
+name: e2e
+
+on:
+  pull_request:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+# Least privilege: this workflow only reads the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Throwaway secrets for this run
+        working-directory: compose
+        run: |
+          secret() { openssl rand -hex 16; }
+          admin_password=$(secret)
+          echo "::add-mask::$admin_password"
+          {
+            echo "POSTGRES_ADMIN_USER=pixora"
+            echo "POSTGRES_ADMIN_PASSWORD=$(secret)"
+            echo "KEYCLOAK_DB_PASSWORD=$(secret)"
+            echo "PIXORA_USER_DB_PASSWORD=$(secret)"
+            echo "REDIS_PASSWORD=$(secret)"
+            echo "KEYCLOAK_ADMIN_USER=admin"
+            echo "KEYCLOAK_ADMIN_PASSWORD=$admin_password"
+            echo "PIXORA_BFF_SECRET=$(secret)"
+          } > .env
+          echo "KEYCLOAK_ADMIN_PASSWORD=$admin_password" >> "$GITHUB_ENV"
+
+      - name: Resolve keycloak.localhost
+        run: echo "127.0.0.1 keycloak.localhost" | sudo tee -a /etc/hosts
+
+      - name: Start the stack
+        working-directory: compose
+        run: docker compose up -d --wait
+
+      - name: Install the tests and the browser
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Journeys
+        working-directory: e2e
+        run: npm test
+
+      # The idle limit is a gateway setting, so the stack is restarted with a short one.
+      - name: Restart the gateway with a 10 second idle limit
+        working-directory: compose
+        run: SESSION_IDLE_TIMEOUT=10s docker compose up -d --wait gateway
+
+      - name: Idle timeout
+        working-directory: e2e
+        run: npm run test:idle
+
+      - name: Keep the test report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7
+
+      - name: Show the stack's logs
+        if: failure()
+        working-directory: compose
+        run: docker compose logs --tail 100
+
+      - name: Stop the stack
+        if: always()
+        working-directory: compose
+        run: docker compose down -v --remove-orphans
