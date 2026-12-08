@@ -14,14 +14,14 @@ Browser ──(cookie SESSION=abc)──► Gateway ──(Bearer <JWT>)──�
 
 ## 2. Actors
 
-| Actor                         | Role                                                                                                 |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
-| **pixora-web** (Angular)      | Shows the UI. Holds no tokens. Sends the session cookie automatically and the CSRF header on writes. |
-| **pixora-gateway**            | OAuth2 client (`oauth2Login`), session owner, CSRF check, `TokenRelay`.                              |
-| **Keycloak** (realm `pixora`) | Login, sign-up, logout and forgot-password pages; issues tokens.                                     |
-| **Services**                  | OAuth2 resource servers. They validate the JWT and keep no session.                                  |
-| **Redis**                     | Gateway sessions (Spring Session).                                                                   |
-| **Mailpit** (dev only)        | Catches Keycloak's emails (forgot password).                                                         |
+| Actor                         | Role                                                                                                  |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **pixora-web** (Angular)      | Shows the UI. Holds no tokens. Sends the session cookie automatically and the CSRF header on writes.  |
+| **pixora-gateway**            | OAuth2 client (`oauth2Login`), session owner, CSRF check, `TokenRelay`.                               |
+| **Keycloak** (realm `pixora`) | Login, sign-up, logout and forgot-password pages; issues tokens.                                      |
+| **Services**                  | OAuth2 resource servers. They validate the JWT and keep no session.                                   |
+| **Redis**                     | Gateway sessions (Spring Session).                                                                    |
+| **Mailpit** (dev only)        | Catches Keycloak's emails (forgot password). Not set up yet: it comes with the forgot-password story. |
 
 ## 3. Login
 
@@ -37,7 +37,7 @@ sequenceDiagram
     U->>W: Click "Log in"
     W->>G: Full-page navigation to /oauth2/authorization/keycloak
     G->>R: Create session, store state, nonce and PKCE verifier
-    G-->>W: 302 to Keycloak authorize endpoint (client pixora-bff, code challenge)
+    G-->>W: 302 to Keycloak authorize endpoint (client pixora-bff, code challenge, prompt=login)
     W->>K: Open the Pixora login page
     U->>K: Username and password
     K-->>W: 302 to /login/oauth2/code/keycloak with code and state
@@ -46,7 +46,7 @@ sequenceDiagram
     K-->>G: Access token, refresh token, ID token
     G->>G: Check state and ID token, change session id
     G->>R: Store tokens in the session
-    G-->>W: 302 to the app, Set-Cookie SESSION (HttpOnly, SameSite=Lax)
+    G-->>W: 302 to the start page /, Set-Cookie SESSION (HttpOnly, Secure, SameSite=Lax)
     W->>G: GET /api/v1/me
     G-->>W: Current user (see section 5)
 ```
@@ -54,8 +54,11 @@ sequenceDiagram
 Notes:
 
 - Login is a **full-page navigation**, not an `HttpClient` call: the browser must follow the redirects to Keycloak and back.
+- **Every login asks for the password.** The gateway adds `prompt=login` to every authorization request, so Keycloak shows the login form even when its own SSO session is still alive. This is what makes an expired Pixora session end in a password prompt; the matching idle timeouts (section 9) make the two sessions usually end together, but don't guarantee it.
 - The session id changes after login, which blocks session fixation.
 - PKCE is used even though the gateway is a confidential client (defence in depth, as OAuth 2.1 recommends).
+- The tokens are kept in the Redis session (Spring Security's `WebSessionServerOAuth2AuthorizedClientRepository`), not in the gateway's memory, so they end with the session and any gateway instance can use them.
+- After login the user always lands on the start page `/`; the gateway doesn't remember the page asked before login.
 
 ## 4. Calling the API
 
@@ -69,12 +72,19 @@ sequenceDiagram
     participant S as A service
 
     W->>G: POST /api/v1/posts (cookie SESSION, header X-XSRF-TOKEN)
-    G->>G: Check the CSRF token
     G->>R: Load the session
-    alt Access token expired
+    G->>G: Check the CSRF token against the one in the session
+    opt Access token about to expire
         G->>K: Refresh token grant
-        K-->>G: New access token (and refresh token)
-        G->>R: Update the session
+        alt Refreshed
+            K-->>G: New access token (and refresh token)
+            G->>R: Update the session
+        else Rejected with invalid_grant (Keycloak session over)
+            G->>R: Delete the session
+            G-->>W: 401 UNAUTHENTICATED, the call stops here
+        else Any other failure (Keycloak down)
+            G-->>W: 503 SERVICE_UNAVAILABLE, session kept, the call stops here
+        end
     end
     G->>S: POST /v1/posts with Authorization Bearer JWT (Cookie header removed)
     S->>S: Validate signature (Keycloak JWKS, cached), iss, aud, exp
@@ -84,8 +94,9 @@ sequenceDiagram
 
 Rules:
 
-- For `/api/**`, an unauthenticated request gets **401**, never a redirect. Angular reacts to 401 by starting the login (section 3).
-- If the refresh fails (the Keycloak session ended), the gateway clears the session and answers 401.
+- For `/api/**`, an unauthenticated request gets **401**, never a redirect. Angular reacts to 401 by starting the login (section 3). The gateway's errors are RFC 9457 problem JSON ([conventions.md, section 4.5](conventions.md#45-errors-rfc-9457-problem-details)).
+- Before routing a signed-in `/api/**` call, the gateway refreshes the access token if it is about to expire. If Keycloak rejects the refresh with `invalid_grant`, or the session holds no tokens, the Keycloak session is over: the gateway ends the Pixora session and answers **401** `UNAUTHENTICATED`. Any other refresh failure (Keycloak unreachable, an unreadable answer) answers **503** `SERVICE_UNAVAILABLE`, keeps the session and logs the cause; the body doesn't say it.
+- A write without a valid `X-XSRF-TOKEN` header gets **403** [`CSRF_TOKEN_INVALID`](../contracts/problem-types.md#csrf-token-invalid).
 - The gateway **removes the `Cookie` header** before routing to a service. Services only ever see the JWT.
 - When a service calls another service synchronously during a request, it forwards the same JWT.
 
@@ -148,7 +159,7 @@ sequenceDiagram
 How the gateway does it:
 
 - The authorization request carries **`prompt=create`**, the standard [OpenID Connect "Initiating User Registration"](https://openid.net/specs/openid-connect-prompt-create-1_0.html) parameter. It needs **Keycloak 26.1 or later**, so the Keycloak image must not be pinned below 26.1. Keycloak supports it since 26.1 and recommends it over its own `/protocol/openid-connect/registrations` endpoint, which is deprecated ([Keycloak 26.1 release notes](https://www.keycloak.org/docs/latest/release_notes/index.html#support-for-promptcreate), checked 2026-12-02).
-- In the gateway, `oauth2Login` gets one authorization request resolver that combines two Spring Security `DefaultServerOAuth2AuthorizationRequestResolver`s: the default one for `/oauth2/authorization/{registrationId}`, and one matching `/oauth2/signup/{registrationId}` whose authorization request customizer adds `prompt=create`. Everything else (client `pixora-bff`, state, nonce, PKCE, the callback, the session id change, the redirect to `/`) is the login flow, unchanged.
+- In the gateway, `oauth2Login` gets one authorization request resolver that combines two Spring Security `DefaultServerOAuth2AuthorizationRequestResolver`s: the login one for `/oauth2/authorization/{registrationId}`, whose authorization request customizer adds `prompt=login` (section 3), and one matching `/oauth2/signup/{registrationId}` whose customizer adds `prompt=create` instead. A request carries one or the other, never both. Everything else (client `pixora-bff`, state, nonce, PKCE, the callback, the session id change, the redirect to `/`) is the login flow, unchanged.
 - The path is fixed and the parameter is set by the gateway: the browser can't pass its own `prompt` value or other authorization parameters. `/oauth2/signup/keycloak` is public, like the login entry. The redirect URIs of `pixora-bff` don't change, because the callback is the login callback.
 - `/oauth2/**` belongs to the gateway, so the Angular app has no route under it.
 
@@ -170,7 +181,9 @@ The form is in English, in the Pixora look, and shows one sentence under the fie
 
 ## 7. Forgot password
 
-1. On the login page the user clicks **Forgot password?** (enabled in the realm).
+This is the target design: forgot password isn't on yet ([section 10](#10-realm-as-code)).
+
+1. On the login page the user clicks **Forgot password?**.
 2. Keycloak emails a reset link. In dev the email goes to **Mailpit**.
 3. The user sets a new password on a Keycloak page and is signed in, as in login.
 
@@ -201,11 +214,11 @@ The threats these settings answer, and the risks still open, are in the [threat 
 
 | Item                         | Setting                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Session cookie               | `SESSION`, `HttpOnly`, `Secure` (outside localhost), `SameSite=Lax`, `Path=/`                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Session store                | Redis via Spring Session; idle timeout matches Keycloak's SSO idle timeout                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| CSRF                         | Required on POST, PUT, PATCH and DELETE. The gateway sets a JS-readable `XSRF-TOKEN` cookie; Angular's `HttpClient` sends it back as `X-XSRF-TOKEN` automatically (same origin only)                                                                                                                                                                                                                                                                                                                                                 |
+| Session cookie               | `SESSION`, `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`. `Secure` is on by default; only a plain-HTTP local run turns it off (`SESSION_COOKIE_SECURE=false`, as the dev stack does)                                                                                                                                                                                                                                                                                                                                                |
+| Session store                | Redis via Spring Session (namespace `pixora:gateway:session`). Idle timeout **30 minutes** (`SESSION_IDLE_TIMEOUT`), the same as the realm's SSO idle timeout (`ssoSessionIdleTimeout: 1800`). The session also ends when Keycloak's SSO session does: the next token refresh gets `invalid_grant` (section 4). The password prompt after an expiry comes from `prompt=login` (section 3), not from the timeouts                                                                                                                     |
+| CSRF                         | Required on POST, PUT, PATCH and DELETE. The token is kept in the Redis session; the gateway copies it into the JS-readable `XSRF-TOKEN` cookie on signed-in responses, and Angular's `HttpClient` sends it back as `X-XSRF-TOKEN` automatically (same origin only). The gateway compares the header with the session's token, so a planted cookie is useless. A missing or wrong header gets `403` `CSRF_TOKEN_INVALID`                                                                                                             |
 | CORS                         | Not needed: the app and the API share one origin through the gateway                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Tokens                       | Never sent to the browser. Access tokens are short-lived (Keycloak default, 5 minutes)                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Tokens                       | Never sent to the browser. Kept in the Redis session (section 3). Access tokens are short-lived (Keycloak default, 5 minutes) and refreshed by the gateway (section 4)                                                                                                                                                                                                                                                                                                                                                               |
 | Services                     | Stateless resource servers. They check signature, `iss`, `aud` = `pixora-api` and `exp`                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Keycloak client `pixora-bff` | Confidential, authorization code flow only, PKCE required, exact redirect URIs, no implicit or password grants                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Audience                     | An audience mapper adds `pixora-api` to access tokens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -214,7 +227,21 @@ The threats these settings answer, and the risks still open, are in the [threat 
 
 ## 10. Realm as code
 
-The `pixora` realm (clients, roles, mappers, registration and forgot-password settings, the user profile with the registration fields and their validators, the password policy, SMTP to Mailpit, login theme) is exported to a JSON file in this repo and imported automatically when Keycloak starts (`--import-realm`). Any realm change goes through a pull request like code. Secrets are not stored in the export; they come from environment variables.
+The `pixora` realm (clients, roles, mappers, registration settings, the user profile with the registration fields and their validators, the password policy, brute-force protection, the SSO idle timeout, the login theme) is the JSON file [`keycloak/pixora-realm.json`](../keycloak/pixora-realm.json) in this repo. The Pixora login theme is in [`keycloak/themes/pixora/`](../keycloak/themes/README.md). The dev stack mounts both into Keycloak, which imports the realm when it starts (`--import-realm`, [compose/README.md](../compose/README.md)). Any realm change goes through a pull request like code. Secrets are not stored in the file: the client secret is the placeholder `${PIXORA_BFF_SECRET}`, filled from the environment at import.
+
+Forgot password is still off in the realm (`resetPasswordAllowed: false`) and Mailpit and SMTP aren't set up yet; both come with the forgot-password story (section 7 is the target).
+
+### Gateway settings
+
+The gateway reads its login settings from the environment. The dev stack sets them ([compose/README.md](../compose/README.md)); a gateway run outside the stack needs them too.
+
+| Variable                | What it is                                                                                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KEYCLOAK_ISSUER_URI`   | The realm's issuer, `http://keycloak.localhost:8180/realms/pixora` in dev                                                                                           |
+| `PIXORA_BFF_SECRET`     | The `pixora-bff` client secret, the same value the realm import gets                                                                                                |
+| `SESSION_IDLE_TIMEOUT`  | Session idle timeout, default `30m`; keep it equal to the realm's SSO idle timeout                                                                                  |
+| `SESSION_COOKIE_SECURE` | `Secure` on the `SESSION` and `XSRF-TOKEN` cookies, default `true`; `false` only for plain-HTTP local runs                                                          |
+| `SERVER_PORT`           | Default `8080`. Set `8081` when the gateway runs outside the stack, because the dev realm's only redirect URI is `http://localhost:8081/login/oauth2/code/keycloak` |
 
 ## 11. Later
 
