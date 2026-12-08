@@ -42,18 +42,18 @@ flowchart LR
 
 The browser crosses two boundaries, and only one of them is the gateway: **the login and registration forms post straight to Keycloak's origin**, so nothing in the gateway sees or limits a password guess or a sign-up.
 
-| Entry point                                   | Owner    | Who can reach it            | Flow     |
-| --------------------------------------------- | -------- | --------------------------- | -------- |
-| `GET /oauth2/authorization/keycloak`          | Gateway  | Anyone                      | Login    |
-| `GET /oauth2/signup/keycloak`                 | Gateway  | Anyone                      | Sign-up  |
-| `GET /login/oauth2/code/keycloak` (callback)  | Gateway  | Anyone                      | Both     |
-| `/api/**` (today only `/api/v1/me`)           | Gateway  | Signed-in users             | API      |
-| `POST /logout`                                | Gateway  | Signed-in users             | Logout   |
-| Login form, registration form, error pages    | Keycloak | Anyone                      | Both     |
-| Forgot-password form and reset link (planned) | Keycloak | Anyone                      | Reset    |
-| End-session endpoint                          | Keycloak | Anyone                      | Logout   |
-| Account console `/realms/pixora/account`      | Keycloak | Signed-in users             | (unused) |
-| Admin console `/admin`                        | Keycloak | Anyone who reaches Keycloak | Admin    |
+| Entry point                                   | Owner    | Who can reach it            | Flow                                               |
+| --------------------------------------------- | -------- | --------------------------- | -------------------------------------------------- |
+| `GET /oauth2/authorization/keycloak`          | Gateway  | Anyone                      | Login                                              |
+| `GET /oauth2/signup/keycloak`                 | Gateway  | Anyone                      | Sign-up                                            |
+| `GET /login/oauth2/code/keycloak` (callback)  | Gateway  | Anyone                      | Both                                               |
+| `/api/**` (today only `/api/v1/me`)           | Gateway  | Signed-in users             | API                                                |
+| `POST /logout`                                | Gateway  | Signed-in users             | Logout: Spring Security default, partial (see 3.5) |
+| Login form, registration form, error pages    | Keycloak | Anyone                      | Both                                               |
+| Forgot-password form and reset link (planned) | Keycloak | Anyone                      | Reset                                              |
+| End-session endpoint                          | Keycloak | Anyone                      | Logout                                             |
+| Account console `/realms/pixora/account`      | Keycloak | Signed-in users             | (unused)                                           |
+| Admin console `/admin`                        | Keycloak | Anyone who reaches Keycloak | Admin                                              |
 
 ## 3. Threats and controls
 
@@ -107,7 +107,9 @@ Today the realm has `resetPasswordAllowed: false` and no SMTP, so this flow does
 
 ### 3.5 Logout (section 8, not built yet)
 
-The gateway has no logout of its own yet. The design needs: `POST /logout` with the CSRF token only (a `GET` would let any page log the user out); the Redis session deleted, not just emptied; both cookies cleared; RP-initiated logout at Keycloak with `id_token_hint` and the exact `post.logout.redirect.uris` already in the realm, so the Keycloak session ends too (ASVS 7.4.1, 7.6.1, 10.6.2).
+Today `POST /logout` is Spring Security's default, because the gateway's [SecurityConfig](https://github.com/JaouadiOussama/pixora-gateway/blob/main/src/main/java/io/github/jaouadioussama/pixora/gateway/config/SecurityConfig.java) doesn't configure logout: with the CSRF token it clears the security context, but the session and its tokens stay in Redis until the 30 min idle timeout, the `SESSION` and `XSRF-TOKEN` cookies aren't cleared, the Keycloak session stays alive (`prompt=login` limits the harm), and the redirect to `/login?logout` answers `404`. Open: R9.
+
+The design in section 8 needs: `POST /logout` with the CSRF token only (a `GET` would let any page log the user out); the Redis session deleted, not just emptied; both cookies cleared; RP-initiated logout at Keycloak with `id_token_hint` and the exact `post.logout.redirect.uris` already in the realm, so the Keycloak session ends too (ASVS 7.4.1, 7.6.1, 10.6.2).
 
 ## 4. Settings this model relies on
 
@@ -130,3 +132,4 @@ A PR that changes one of these needs a security review against this page:
 | R6  | Unverified emails: anyone can claim an address. Dangerous once Google login links accounts by email, or once emails are sent to users                                                                                                                              | V6.8                 | Low      | Before Google login or any email to users                                                        |
 | R7  | Dev runs on plain HTTP; Keycloak in `start-dev`; admin console public; production redirect URIs not in the realm                                                                                                                                                   | 3.4.1, V13           | (dev)    | Go-live checklist                                                                                |
 | R8  | Refresh tokens and sessions sit unencrypted in Redis: anyone with Redis access can act as any signed-in user                                                                                                                                                       | V14                  | Low      | Redis is internal and password-protected; go-live checklist                                      |
+| R9  | Logging out leaves the session with live access and refresh tokens in Redis until the 30 min idle timeout, and the Keycloak session stays alive                                                                                                                    | 7.4.1, 10.6.2        | Low      | The logout story (PIXO-5)                                                                        |
