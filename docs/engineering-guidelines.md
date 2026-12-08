@@ -72,13 +72,15 @@ The review loop and the agents' roles are in [agents/README.md](../agents/README
 
 ### Size limits
 
-Size = lines added + lines deleted, **tests included**. Generated code (for example `src/app/api/` in pixora-web), lockfiles, snapshots and binary files are not counted. CI measures it on every PR.
+Size = lines added + lines deleted, **tests included**. Generated code (for example `src/app/api/` in pixora-web), vendored third-party data (for example the common-password list in `keycloak/vendor/`), lockfiles, snapshots and binary files are not counted. CI measures it on every PR.
 
-| Size              | What happens                                                                                                                                                                    |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **≤ 400 lines**   | Normal.                                                                                                                                                                         |
-| **401–800 lines** | CI adds the `size/L` label. Needs a second approval, from the Architect ([merge gate](merge-gate.md), [ADR-0021](decisions/0021-agents-merge-without-the-owner.md)).            |
-| **> 800 lines**   | CI fails and the merge gate refuses. The PR must be split. Generated files marked `linguist-generated` in `.gitattributes` (for example the Maven wrapper scripts) don't count. |
+| Size              | What happens                                                                                                                                                                                 |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **≤ 400 lines**   | Normal.                                                                                                                                                                                      |
+| **401–800 lines** | CI adds the `size/L` label. Needs a second approval, from the Architect ([merge gate](merge-gate.md), [ADR-0021](decisions/0021-agents-merge-without-the-owner.md)).                         |
+| **> 800 lines**   | CI fails and the merge gate refuses. The PR must be split. Files marked `linguist-generated` (for example the Maven wrapper scripts) or `linguist-vendored` in `.gitattributes` don't count. |
+
+Vendored data is third-party data a feature needs (a word list, a reference table), never code or files we wrote. It lives in a `vendor/` folder whose `README.md` gives the source, the exact commit, the licence, the command that derives each file and its SHA-256; the reviewer re-runs the command instead of reading the lines ([ADR-0028](decisions/0028-vendored-third-party-data.md)).
 
 Why: review quality drops quickly as diffs grow. Google's engineering practices treat ~100 lines as a reasonable change and ~1,000 as usually too large, and the SmartBear/Cisco code review study found reviews lose effectiveness beyond 200–400 lines.
 
