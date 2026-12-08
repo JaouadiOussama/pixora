@@ -49,8 +49,10 @@ Pixora is not shared publicly until every item is done.
 - [ ] Keycloak in production mode with a fixed hostname; brute-force detection on; admin console not reachable from the internet.
 - [ ] Elasticsearch, Kafka, Redis, PostgreSQL and object storage reachable only on the internal network, with authentication on.
 - [ ] Secrets only in the server's environment file, never in Git. All dev passwords replaced.
-- [ ] Rate limiting on the gateway (login, sign-up, uploads).
+- [ ] Rate limiting in front of Keycloak, per client IP, at the reverse proxy: the login and registration forms post straight to Keycloak, so the gateway never sees a password guess or a sign-up. What to limit and how: [authentication.md](authentication.md#9-security-settings) (Login attempts).
+- [ ] Rate limiting on the gateway: per client IP on the anonymous entry points `/oauth2/authorization/**` and `/oauth2/signup/**` (each one creates a Redis session), per user on uploads.
 - [ ] Sign-up is limited for the demo (invite or approval), because a public photo app attracts abusive content.
+- [ ] Two-factor authentication decided again: v1 ships password-only as an accepted risk ([threat model](security/login-and-sign-up.md#5-open-risks), R3). Turn on OTP in Keycloak, or accept the risk again for the demo and write down why.
 
 **Operations**
 

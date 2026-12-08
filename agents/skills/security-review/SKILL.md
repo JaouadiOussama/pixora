@@ -49,7 +49,7 @@ The Code Reviewer mentions you when a PR touches authentication, authorization, 
 
 - Gateway response headers: `Content-Security-Policy`, `Strict-Transport-Security` (when HTTPS), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `frame-ancestors 'none'`.
 - CORS: none needed (same origin); any CORS config is a finding unless the plan explains it.
-- Rate limits on login, sign-up, password reset and uploads (gateway, Redis).
+- Rate limits on login, sign-up, password reset and uploads: Keycloak's forms are limited in front of Keycloak, not by the gateway ([authentication.md](../../../docs/authentication.md#9-security-settings), Login attempts).
 
 **Dependencies**
 
