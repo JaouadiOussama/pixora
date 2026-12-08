@@ -1,6 +1,6 @@
 # 0013. Test strategy and quality gate
 
-- Status: Accepted
+- Status: Accepted; where contract tests read the contracts, and with which validator, set by [0027](0027-contract-tests-read-the-hub-at-a-pinned-commit.md)
 - Date: 2026-11-02
 
 ## Context

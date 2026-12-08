@@ -15,7 +15,7 @@ The rules for all Pixora repositories live in the hub (https://github.com/Jaouad
 
 - Read, in the hub: `docs/architecture.md` (what this service owns and the cross-cutting rules) and <the workflow docs this service takes part in, e.g. docs/events.md, docs/media.md>.
 - Code follows `docs/conventions.md` and `docs/engineering-guidelines.md`; the spring-backend and postgres-flyway skills are the working checklist.
-- The API and the events are defined first in the hub's `contracts/` (<openapi and asyncapi file names>). Implement what is merged there.
+- The API and the events are defined first in the hub's `contracts/` (<openapi and asyncapi file names>). Implement what is merged there; the contract tests read it at the hub commit pinned in `pom.xml` (`pixora.contracts.ref`, ADR-0027).
 
 ## Commands
 

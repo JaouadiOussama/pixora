@@ -85,7 +85,7 @@ Rules for every HTTP API. [Spectral](https://github.com/stoplightio/spectral) ch
 ### 4.1 Contract-first
 
 1. A new or changed endpoint is written in **OpenAPI 3.1** in the hub (`contracts/openapi/`) first, in its own PR.
-2. The service then implements it in a second PR. Controllers are written by hand; **contract tests** prove that responses match the spec.
+2. The service then implements it in a second PR, which moves the service's pinned hub commit to one that contains the merged contract. Controllers are written by hand; **contract tests** prove that responses match the spec at that commit ([ADR-0027](decisions/0027-contract-tests-read-the-hub-at-a-pinned-commit.md)).
 3. pixora-web uses a client **generated from the same spec**, so a contract change the frontend has not followed breaks its build.
 
 ### 4.2 URLs and versioning
