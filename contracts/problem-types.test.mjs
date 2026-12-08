@@ -1,0 +1,56 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+
+const catalogFile = fileURLToPath(new URL("problem-types.md", import.meta.url));
+const typeBase =
+  "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#";
+
+// Splits the catalog into its entries: a `## <anchor>` heading, a `**Code:**` and a `**Status:**`
+// line, and the first json code block (the example body).
+async function readCatalog() {
+  const text = await readFile(catalogFile, "utf8");
+  return text
+    .split(/^## /m)
+    .slice(1)
+    .map((section) => ({
+      anchor: section.split("\n")[0].trim(),
+      code: section.match(/^\*\*Code:\*\* `([^`]+)`/m)?.[1],
+      status: Number(section.match(/^\*\*Status:\*\* (\d{3})/m)?.[1]),
+      example: JSON.parse(
+        section.match(/```json\n([\s\S]*?)```/)?.[1] ?? "null",
+      ),
+    }));
+}
+
+test("shouldDescribeEveryProblemWithCodeStatusAndExample", async () => {
+  const entries = await readCatalog();
+  assert.ok(entries.length > 0, "the catalog has no entries");
+  for (const { anchor, code, status, example } of entries) {
+    assert.match(
+      anchor,
+      /^[a-z]+(-[a-z]+)*$/,
+      `${anchor}: anchor is kebab-case`,
+    );
+    assert.match(
+      code,
+      /^[A-Z]+(_[A-Z]+)*$/,
+      `${anchor}: code is UPPER_SNAKE_CASE`,
+    );
+    assert.ok(status >= 400 && status < 600, `${anchor}: status is an error`);
+    assert.equal(example?.type, typeBase + anchor, `${anchor}: example type`);
+    assert.equal(example.code, code, `${anchor}: example code`);
+    assert.equal(example.status, status, `${anchor}: example status`);
+    for (const member of ["title", "detail", "instance", "traceId"]) {
+      assert.ok(example[member], `${anchor}: example has ${member}`);
+    }
+  }
+});
+
+test("shouldListCsrfTokenInvalidAs403", async () => {
+  const entries = await readCatalog();
+  const entry = entries.find(({ anchor }) => anchor === "csrf-token-invalid");
+  assert.equal(entry?.code, "CSRF_TOKEN_INVALID");
+  assert.equal(entry.status, 403);
+});
