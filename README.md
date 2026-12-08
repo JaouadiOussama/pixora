@@ -39,7 +39,8 @@ This is the **hub repository**. It holds what all services share (agents working
 9. [Continuous integration](docs/ci.md): the checks every PR runs and how a repository adopts them
 10. [Merge gate](docs/merge-gate.md): who approves a PR, who merges it, and what is checked first
 11. [Decision records](docs/decisions/README.md)
-12. [The AI team and its skills](agents/README.md)
+12. [Threat model for login and sign-up](docs/security/login-and-sign-up.md): the baseline for security reviews
+13. [The AI team and its skills](agents/README.md)
 
 ## License
 
