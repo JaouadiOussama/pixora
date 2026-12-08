@@ -75,7 +75,14 @@ check "brute-force protection is on (temporary lockout)" test \
   "$(jq -c '[.bruteForceProtected, .permanentLockout]' <<<"$realm")" = '[true,false]'
 check "registration is on, with no email to confirm (AC1)" test \
   "$(jq -c '[.registrationAllowed, .verifyEmail]' <<<"$realm")" = '[true,false]'
-check "password policy is length(8) and notUsername (AC7)" realm_is passwordPolicy "length(8) and notUsername"
+check "password policy is length(8), notUsername and the common-password list (AC7)" realm_is passwordPolicy \
+  "length(8) and notUsername and passwordBlacklist(pixora-common-passwords.txt)"
+blacklist=../keycloak/vendor/password-blacklists
+check "the common-password list has 3000+ entries, all lower case and 8+ characters (ASVS 6.2.4)" test \
+  "$(awk 'length($0) >= 8 && $0 == tolower($0)' $blacklist/pixora-common-passwords.txt | wc -l)" -ge 3000
+check "the common-password list matches the SHA-256 in its README" test \
+  "$(sha256sum $blacklist/pixora-common-passwords.txt | cut -d' ' -f1)" = \
+  "$(grep -o '[0-9a-f]\{64\}' $blacklist/README.md | head -1)"
 check "forgot password is off" realm_is resetPasswordAllowed false
 check "login theme is pixora (PIXO-14)" realm_is loginTheme pixora
 
@@ -159,6 +166,13 @@ check "a password equal to the username says so (AC7)" test \
   "$(field_error password "$(register other.one a7@example.com other.one other.one)")" = "The password can't be the same as the username."
 check "passwords that don't match say so (AC7)" test \
   "$(field_error password-confirm "$(register other.one a6@example.com "$good_password" "${good_password}x")")" = "The two passwords don't match."
+common="The password is too common. Choose another one."
+check "a common password is refused, whatever its capitals (PIXO-71)" test \
+  "$(field_error password "$(register other.one a8@example.com password password)")|$(field_error password "$(register other.one a9@example.com Password Password)")" = "$common|$common"
+check "another common password, 12345678, is refused (PIXO-71)" test \
+  "$(field_error password "$(register other.one a10@example.com 12345678 12345678)")" = "$common"
+check "a refused common password creates no account (PIXO-71)" test \
+  "$(api "$admin/users?email=a8@example.com&exact=true" | jq length)" = 0
 
 # The sign-up page itself (PIXO-25): the Pixora look, a way back to "Log in", the typed values kept.
 check "sign-up page title is Pixora" grep -q '<title>Pixora</title>' <<<"$form"
