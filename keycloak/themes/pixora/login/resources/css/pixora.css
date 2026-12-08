@@ -63,3 +63,18 @@
   outline: 2px solid var(--pixora-primary);
   outline-offset: 2px;
 }
+
+/* The links under the "email already used" error: one line, wrapping on a narrow screen. */
+.pixora-form-help {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pf-v5-global--spacer--sm) var(--pf-v5-global--spacer--md);
+  margin-block-start: calc(-1 * var(--pf-v5-global--spacer--sm));
+  margin-block-end: var(--pf-v5-global--spacer--md);
+}
+
+.pixora-form-help a:focus-visible,
+#kc-form-options a:focus-visible {
+  outline: 2px solid var(--pixora-primary);
+  outline-offset: 2px;
+}
