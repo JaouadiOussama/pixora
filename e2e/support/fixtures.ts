@@ -43,6 +43,6 @@ export async function logIn(
   await openLoginPage(page);
   await submitLogin(page, login, password);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    `Welcome, `,
+    "Welcome, ",
   );
 }

@@ -32,6 +32,14 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
 
+      # Before the secrets exist, so no install script runs with the admin password in its environment.
+      - name: Install and typecheck the tests
+        working-directory: e2e
+        run: |
+          npm ci
+          npm run typecheck
+          npx playwright install --with-deps chromium
+
       - name: Throwaway secrets for this run
         working-directory: compose
         run: |
@@ -56,12 +64,6 @@ jobs:
       - name: Start the stack
         working-directory: compose
         run: docker compose up -d --wait
-
-      - name: Install the tests and the browser
-        working-directory: e2e
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
 
       - name: Journeys
         working-directory: e2e

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 const keycloak = process.env.KEYCLOAK_URL ?? "http://keycloak.localhost:8180";
 
 export interface TestUser {
+  id: string;
   username: string;
   email: string;
   password: string;
@@ -41,7 +42,7 @@ async function admin(path: string, init: RequestInit = {}): Promise<Response> {
 /** Creates a verified user whose name, email and password exist for one test only. */
 export async function createUser(): Promise<TestUser> {
   const id = randomUUID().replaceAll("-", "").slice(0, 12);
-  const user: TestUser = {
+  const credentials = {
     username: `e2e.${id}`,
     email: `e2e.${id}@example.com`,
     password: randomUUID(),
@@ -49,27 +50,30 @@ export async function createUser(): Promise<TestUser> {
   const response = await admin("/users", {
     method: "POST",
     body: JSON.stringify({
-      username: user.username,
-      email: user.email,
+      username: credentials.username,
+      email: credentials.email,
       enabled: true,
       emailVerified: true,
       credentials: [
-        { type: "password", value: user.password, temporary: false },
+        { type: "password", value: credentials.password, temporary: false },
       ],
     }),
   });
   if (response.status !== 201) {
-    throw new Error(`Creating ${user.username} failed: ${response.status}`);
+    throw new Error(
+      `Creating ${credentials.username} failed: ${response.status}`,
+    );
   }
-  return user;
+  // Keycloak answers 201 with the new user's URL in Location: .../users/<id>
+  return {
+    ...credentials,
+    id: response.headers.get("Location")!.split("/").pop()!,
+  };
 }
 
 export async function deleteUser(user: TestUser): Promise<void> {
-  const found = await admin(
-    `/users?username=${encodeURIComponent(user.username)}&exact=true`,
-  );
-  const [match] = (await found.json()) as { id: string }[];
-  if (match) {
-    await admin(`/users/${match.id}`, { method: "DELETE" });
+  const response = await admin(`/users/${user.id}`, { method: "DELETE" });
+  if (response.status !== 204) {
+    throw new Error(`Deleting ${user.username} failed: ${response.status}`);
   }
 }
