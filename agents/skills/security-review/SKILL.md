@@ -49,7 +49,7 @@ The Code Reviewer mentions you when a PR touches authentication, authorization, 
 
 - Gateway response headers: `Content-Security-Policy`, `Strict-Transport-Security` (when HTTPS), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `frame-ancestors 'none'`.
 - CORS: none needed (same origin); any CORS config is a finding unless the plan explains it.
-- Rate limits on login, sign-up, password reset and uploads: Keycloak's forms per IP at the reverse proxy in front of Keycloak, not by the gateway; the gateway's anonymous entry points `/oauth2/authorization/**` and `/oauth2/signup/**` (per IP) and uploads (per user) on the gateway, in Redis ([authentication.md](../../../docs/authentication.md#9-security-settings), Login attempts).
+- Rate limits on login, sign-up, password reset and uploads: Keycloak's forms per IP at the reverse proxy in front of Keycloak, not by the gateway, and no client in realm `pixora` (`admin-cli` included) accepts password grants at the token endpoint; the gateway's anonymous entry points `/oauth2/authorization/**` and `/oauth2/signup/**` (per IP) and uploads (per user) on the gateway, in Redis ([authentication.md](../../../docs/authentication.md#9-security-settings), Login attempts).
 
 **Dependencies**
 
