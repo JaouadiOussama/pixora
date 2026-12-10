@@ -15,6 +15,7 @@ admin=http://keycloak.localhost:8180/admin/realms/pixora
 envfile=$(mktemp)
 cookies=$(mktemp) # the login page's cookies and, next to it, its response headers
 jar=$(mktemp) # the gateway's session cookie
+kc_cookies=$(mktemp) # Keycloak's own session cookies
 failures=0
 
 secret() { openssl rand -hex 16; }
@@ -34,7 +35,7 @@ set -a && . "$envfile" && set +a
 compose() { docker compose -p "$project" --env-file "$envfile" "$@"; }
 cleanup() {
   [ $? -eq 0 ] || compose logs --tail 30 keycloak gateway user-service 2>&1 || true
-  rm -f "$jar" "$cookies" "$cookies.headers" "$cookies.page"
+  rm -f "$jar" "$kc_cookies" "$cookies" "$cookies.headers" "$cookies.page"
   if $keep; then echo "Stack left running (project $project, env file $envfile)"; return; fi
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   rm -f "$envfile"
@@ -271,6 +272,41 @@ check "a wrong password gets Keycloak's message and no session (AC4)" test \
   "$(message "$(gateway_login login.user wrong-password-3 "$jar")")" = "Invalid username or password."
 check "an unknown user gets the same message (AC5)" test \
   "$(message "$(gateway_login nobody.here wrong-password-4 "$jar")")" = "Invalid username or password."
+
+# Logout at Keycloak (PIXO-33): the end-session endpoint as the gateway will call it. kc_login signs in
+# at Keycloak directly and keeps its session cookies, like a browser, then returns the id_token.
+kc_login() { # username, password -> the id_token
+  local action callback code
+  action=$(form_action "$(login_page)")
+  callback=$(curl -s -D "$cookies.headers" -o /dev/null -w '%{redirect_url}' -H "Cookie: $(cat "$cookies")" "$action" \
+    --data-urlencode "username=$1" --data-urlencode "password=$2")
+  tr -d '\r' <"$cookies.headers" | sed -n 's/^[Ss]et-[Cc]ookie: *\(KEYCLOAK_[A-Z_]*=[^;][^;]*\);.*/\1/p' | paste -sd';' >"$kc_cookies"
+  code=$(sed -n 's/.*[?&]code=\([^&]*\).*/\1/p' <<<"$callback")
+  curl -s "$issuer/protocol/openid-connect/token" -d grant_type=authorization_code -d client_id=pixora-bff \
+    -d client_secret="$PIXORA_BFF_SECRET" -d code="$code" -d code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk \
+    --data-urlencode "redirect_uri=http://localhost:8081/login/oauth2/code/keycloak" | jq -r .id_token
+}
+end_session() { # id_token, post_logout_redirect_uri -> the HTTP status and where Keycloak sends the browser
+  curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H "Cookie: $(cat "$kc_cookies")" -G "$issuer/protocol/openid-connect/logout" \
+    --data-urlencode "id_token_hint=$1" --data-urlencode "post_logout_redirect_uri=$2"
+}
+authorize_status() { curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H "Cookie: $(cat "$kc_cookies")" "$authorize_url"; }
+id_token=$(kc_login login.user "$login_password")
+check "pixora-bff allows exactly one post-logout redirect URI: the app's start page (AC1)" client_is \
+  '.attributes["post.logout.redirect.uris"]' '"http://localhost:8081/welcome"'
+check "end-session refuses the gateway's root as a redirect (AC1)" test \
+  "$(end_session "$id_token" http://localhost:8081/ | cut -c1-3)" = 400
+check "end-session refuses another origin as a redirect (AC1)" test \
+  "$(end_session "$id_token" https://evil.example/welcome | cut -c1-3)" = 400
+check "end-session refuses a path under the start page as a redirect (AC1)" test \
+  "$(end_session "$id_token" http://localhost:8081/welcome/x | cut -c1-3)" = 400
+check "while the session lives a new authorization signs in silently (control for AC3)" test \
+  "$(authorize_status | grep -c 'code=')" = 1
+check "end-session with the allowed URI redirects to the start page (AC1)" test \
+  "$(end_session "$id_token" http://localhost:8081/welcome)" = "302 http://localhost:8081/welcome"
+check "after end-session a new authorization shows the login form, not a silent sign-in (AC3)" test \
+  "$(authorize_status | cut -c1-3)$(curl -s -H "Cookie: $(cat "$kc_cookies")" "$authorize_url" | grep -c 'id="kc-form-login"')" = 2001
+
 gateway_login login.user "$login_password" "$jar" >/dev/null
 sleep 12
 check "after the idle timeout the current user is 401 again (AC8)" test "$(status -b "$jar" "$gateway/api/v1/me")" = 401
