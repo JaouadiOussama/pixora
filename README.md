@@ -10,7 +10,7 @@ This is the **hub repository**. It holds what all services share (agents working
 - `contracts/`: OpenAPI (sync APIs, checked by Spectral), the [problem catalog](contracts/problem-types.md) (the specific errors, conventions 4.5) and AsyncAPI (Kafka events, _coming_)
 - `compose/`: Docker Compose for the dev stack (PostgreSQL, Redis, Keycloak so far): [compose/README.md](compose/README.md)
 - `keycloak/`: the `pixora` realm as code, imported when Keycloak starts
-- `e2e/`: Playwright end-to-end tests. _(coming)_
+- `e2e/`: Playwright end-to-end tests of the critical journeys (the login so far), run against the dev stack: [e2e/README.md](e2e/README.md)
 - `.github/workflows/`: the reusable CI workflows every repository calls ([docs/ci.md](docs/ci.md)). The merge gate the Tech Lead runs is in `tools/pixora-merge`.
 
 ## Repositories
