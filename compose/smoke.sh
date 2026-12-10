@@ -220,15 +220,6 @@ no_offline_scope() { ! { api "$admin/clients/$client_id/default-client-scopes"; 
 check "pixora-bff cannot request offline_access" no_offline_scope
 check "pixora-bff secret comes from PIXORA_BFF_SECRET" test \
   "$(api "$admin/clients/$client_id/client-secret" | jq -r .value)" = "$PIXORA_BFF_SECRET"
-# Keycloak creates a public admin-cli client in every realm. With direct access grants on, a script
-# can test passwords against the token endpoint, skipping the login form and the proxy's per-IP
-# limit (PIXO-92, ASVS 6.3.1 and 2.4.1). Only pixora-bff may call the token endpoint of this realm.
-admin_cli_grant() { # username, password -> the OAuth error the token endpoint answers with
-  curl -s "$issuer/protocol/openid-connect/token" -d client_id=admin-cli -d grant_type=password \
-    --data-urlencode "username=$1" --data-urlencode "password=$2" | jq -r '.error // "token issued"'
-}
-check "a password grant on admin-cli is refused, even with the right password (ASVS 6.3.1, 2.4.1)" test \
-  "$(admin_cli_grant login.user "$(secret)" | grep -c -E '^(unauthorized_client|invalid_client)$')" = 1
 check "the realm file holds no literal secret" grep -q '"secret": "\${PIXORA_BFF_SECRET}"' ../keycloak/pixora-realm.json
 
 check "create-test-user.sh refuses to run without a password" test \
@@ -256,6 +247,16 @@ gateway_login() { # username, password, cookie jar -> the current user, or Keycl
 }
 login_password=$(secret)
 TEST_USER_PASSWORD=$login_password ./create-test-user.sh login.user login@example.com >/dev/null
+
+# Keycloak creates a public admin-cli client in every realm. With direct access grants on, a script
+# can test passwords against the token endpoint, skipping the login form and the proxy's per-IP
+# limit (PIXO-92, ASVS 6.3.1 and 2.4.1). Only pixora-bff may call the token endpoint of this realm.
+admin_cli_grant() { # username, password -> the OAuth error the token endpoint answers with
+  curl -s "$issuer/protocol/openid-connect/token" -d client_id=admin-cli -d grant_type=password \
+    --data-urlencode "username=$1" --data-urlencode "password=$2" | jq -r '.error // "token issued"'
+}
+check "a password grant on admin-cli is refused, even with the right password (ASVS 6.3.1, 2.4.1)" test \
+  "$(admin_cli_grant login.user "$login_password" | grep -c -E '^(unauthorized_client|invalid_client)$')" = 1
 
 check "pixora_user can log in to its own database" test \
   "$(PGPASSWORD=$PIXORA_USER_DB_PASSWORD compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U pixora_user -d pixora_user -Atc 'select current_user' 2>&1)" = pixora_user
