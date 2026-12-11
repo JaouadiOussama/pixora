@@ -38,7 +38,7 @@ All configuration comes from environment variables ([deployment.md](../docs/depl
 
 ## Forgot password and Mailpit
 
-"Forgot password?" on the login page sends an email with a reset link. Open the inbox at `http://localhost:8025`, or read the newest message from a script: `curl -s localhost:8025/api/v1/message/latest | jq -r .Text`. A reset for an unknown username or email shows the same confirmation and sends nothing. Mailpit keeps its mail in memory only, so `docker compose down` empties it.
+"Forgot password?" on the login page sends an email with a reset link. Open the inbox at `http://localhost:8025`, or read the newest message from a script: `curl -s localhost:8025/api/v1/message/latest | jq -r .Text`. A reset for an unknown username or email shows the same confirmation and sends nothing. Mailpit keeps its mail in a temporary file that is deleted when the container stops, so `docker compose down` empties it.
 
 The link lasts 30 minutes. Three optional lines in `.env` change that or the mail server (defaults in [.env.example](.env.example)): `PIXORA_RESET_LINK_LIFESPAN` in seconds, for example `60` to watch a link expire, and `PIXORA_SMTP_HOST` and `PIXORA_SMTP_PORT`. They are read when the realm is imported, so apply a change with `docker compose down -v`. The realm's login timeout (`accessCodeLifespanLogin`, 60 minutes) must stay longer than the link: when it ends first, the link gives an error page in the browser that asked for it. Keycloak's separate 5-minute limit to fill in the new-password form after opening the link is left at its default.
 
