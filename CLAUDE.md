@@ -35,6 +35,7 @@ Node 26 (`.nvmrc`), Docker, and `jq`, `curl` and `openssl` for the scripts in `c
 | Load `agents/` into Multica (after a merge)   | `node tools/multica-sync/multica-sync.mjs --runtime <id>`                                                                        |
 | Install the runtime's subagents (as root)     | `install -D -o multica-agent -g multica-agent -m 0644 agents/subagents/Explore.md /home/multica-agent/.claude/agents/Explore.md` |
 | Start the dev stack (compose/README.md)       | `cd compose && cp -n .env.example .env`, fill in `.env`, then `docker compose up -d --wait`                                      |
+| Read the emails the dev stack sends (Mailpit) | `http://localhost:8025` (the inbox), or `curl -s localhost:8025/api/v1/message/latest` for the newest one                        |
 | Smoke-test the stack and the realm            | `compose/smoke.sh` (stop the dev stack first; same ports)                                                                        |
 | End-to-end tests (e2e/README.md)              | `cd e2e && npm ci && npx playwright install chromium && npm test`                                                                |
 | Merge a PR through the merge gate (Tech Lead) | `node tools/pixora-merge/pixora-merge.mjs --repo <r> --pr <n> --dir <checkout>`                                                  |

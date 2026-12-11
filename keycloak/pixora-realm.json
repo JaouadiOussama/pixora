@@ -7,13 +7,23 @@
   "sslRequired": "external",
   "registrationAllowed": true,
   "verifyEmail": false,
-  "resetPasswordAllowed": false,
+  "resetPasswordAllowed": true,
   "rememberMe": false,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "registrationEmailAsUsername": false,
   "editUsernameAllowed": false,
   "ssoSessionIdleTimeout": 1800,
+  "accessCodeLifespanLogin": 3600,
+  "smtpServer": {
+    "host": "${PIXORA_SMTP_HOST:mailpit}",
+    "port": "${PIXORA_SMTP_PORT:1025}",
+    "from": "no-reply@pixora.localhost",
+    "fromDisplayName": "Pixora"
+  },
+  "attributes": {
+    "actionTokenGeneratedByUserLifespan.reset-credentials": "${PIXORA_RESET_LINK_LIFESPAN:1800}"
+  },
   "bruteForceProtected": true,
   "permanentLockout": false,
   "failureFactor": 5,

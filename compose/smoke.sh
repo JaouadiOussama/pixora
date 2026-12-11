@@ -85,7 +85,16 @@ check "every entry of the list is lower case and 8+ characters" test \
 check "the common-password list matches the SHA-256 in its README" test \
   "$(sha256sum $blacklist/pixora-common-passwords.txt | cut -d' ' -f1)" = \
   "$(grep -o '[0-9a-f]\{64\}' $blacklist/README.md | head -1)"
-check "forgot password is off" realm_is resetPasswordAllowed false
+check "forgot password is on (AC1)" realm_is resetPasswordAllowed true
+check "reset emails go to Mailpit, from Pixora (AC1)" test \
+  "$(jq -c '.smtpServer | [.host, .port, .from, .fromDisplayName]' <<<"$realm")" = '["mailpit","1025","no-reply@pixora.localhost","Pixora"]'
+check "the realm file holds no SMTP credentials" test \
+  "$(jq -c '.smtpServer | [has("password"), has("user"), (.auth // "")]' ../keycloak/pixora-realm.json)" = '[false,false,""]'
+check "the reset link lasts 30 minutes, and no other action lifespan is set (AC7)" test \
+  "$(jq -c '[.attributes | to_entries[] | select(.key | startswith("actionToken")) | [.key, .value]]' <<<"$realm")" = \
+  '[["actionTokenGeneratedByUserLifespan.reset-credentials","1800"]]'
+check "a login attempt outlasts the reset link, so the link still opens in the same browser (AC7)" test \
+  "$(jq '.accessCodeLifespanLogin > 1800' <<<"$realm")" = true
 check "login theme is pixora (PIXO-14)" realm_is loginTheme pixora
 
 check "second user with the same email is rejected (AC2)" test \
@@ -190,13 +199,14 @@ check "a failed sign-up empties the password confirmation (AC4)" grep -q 'id="pa
 # "Email already used" points to "Log in" and, only when the realm allows it, to "Forgot password?" (AC5).
 email_used=$(register other.one SARA@EXAMPLE.COM "$good_password" "$good_password")
 help_links() { tr -d '\n' <<<"$1" | grep -o 'id="email-used-help".*' | sed 's#</div>.*##' | grep -o '<a [^>]*>[^<]*</a>' | sed 's/<[^>]*>//g' | paste -sd'|'; }
-check "an email already used links to \"Log in\" (AC5)" test "$(help_links "$email_used")" = "Log in"
 set_reset_password() { # true | false
   api "$admin" -X PUT -H 'Content-Type: application/json' -d "$(jq -c ".resetPasswordAllowed = $1" <<<"$realm")"
 }
-set_reset_password true
-email_used=$(register other.one SARA@EXAMPLE.COM "$good_password" "$good_password")
 set_reset_password false
+email_used=$(register other.one SARA@EXAMPLE.COM "$good_password" "$good_password")
+set_reset_password true
+check "an email already used links to \"Log in\" only when forgot password is off (AC5)" test "$(help_links "$email_used")" = "Log in"
+email_used=$(register other.one SARA@EXAMPLE.COM "$good_password" "$good_password")
 check "an email already used also links to \"Forgot password?\" when it is allowed (AC5)" test \
   "$(help_links "$email_used")" = "Log in|Forgot password?"
 
@@ -316,6 +326,54 @@ check "end-session with the allowed URI redirects to the start page (AC1)" test 
   "$(end_session "$id_token" http://localhost:8081/welcome)" = "302 http://localhost:8081/welcome"
 check "after end-session a new authorization shows the login form, not a silent sign-in (AC3)" test \
   "$(authorize_status | cut -c1-3)$(curl -s -H "Cookie: $(cat "$kc_cookies")" "$authorize_url" | grep -c 'id="kc-form-login"')" = 2001
+
+# Forgot password (PIXO-38): the reset form as the login page links to it, the emails Mailpit catches,
+# and the lifetime of the link. Each request is one attempt, with the cookies of a fresh login page.
+mailpit=http://localhost:8025/api/v1
+inbox_total() { curl -sf "$mailpit/messages" | jq -r .total; }
+clear_inbox() { curl -sf -X DELETE "$mailpit/messages" >/dev/null; }
+forgot_link() { # the login page -> the "Forgot password?" URL
+  sed -n 's/.*href="\([^"]*reset-credentials[^"]*\)".*/\1/p' <<<"$1" | head -1 | sed 's/&amp;/\&/g; s#^/#http://keycloak.localhost:8180/#'
+}
+reset_request() { # username or email -> the page Keycloak answers with
+  local page action
+  page=$(login_page)
+  action=$(curl -s -H "Cookie: $(cat "$cookies")" "$(forgot_link "$page")" | sed -n 's/.*id="kc-reset-password-form".*action="\([^"]*\)".*/\1/p' | head -1 | sed 's/&amp;/\&/g')
+  curl -s -H "Cookie: $(cat "$cookies")" "$action" --data-urlencode "username=$1"
+}
+# What differs between two answers by design: the attempt's URL parameters, its session-check token and the username echoed back.
+without_attempt() { sed -E 's/(session_code|execution|tab_id|client_data|client_id)=[^&"]*//g; s/^ *"[A-Za-z0-9+\/=]{40,}"$//; s/(name="username" value=")[^"]*/\1/' <<<"$1"; }
+last_link() { # the reset link in the newest email
+  curl -sf "$mailpit/message/latest" | jq -r .Text | grep -o -m1 'http://keycloak.localhost:8180[^[:space:]]*action-token[^[:space:]]*'
+}
+jwt_claim() { # token, claim -> its value
+  local payload
+  payload=$(cut -d. -f2 <<<"$1" | tr '_-' '/+')
+  base64 -d <<<"$payload$(printf '%*s' $(((4 - ${#payload} % 4) % 4)) '' | tr ' ' '=')" 2>/dev/null | jq -r ".$2"
+}
+check "the login page offers \"Forgot password?\" (AC1)" test -n "$(forgot_link "$(login_page)")"
+check "Mailpit's inbox and API answer on the host" test "$(status "$mailpit/messages")" = 200
+create_user reset.user reset@example.com >/dev/null
+clear_inbox || true
+answer=$(reset_request reset.user || true)
+check "a reset for a username puts one email with a reset link in Mailpit (AC1)" test \
+  "$(inbox_total)$(last_link | grep -c 'key=')" = 11
+check "the reset email comes from Pixora, to the account's address (AC1)" test \
+  "$(curl -sf "$mailpit/message/latest" | jq -c '[.From.Name, .To[0].Address]')" = '["Pixora","reset@example.com"]'
+sent_at=$(curl -sf "$mailpit/message/latest" | jq -r .Date || true)
+expires_in=$(($(jwt_claim "$(last_link | sed 's/.*[?&]key=\([^&]*\).*/\1/' || true)" exp || echo 0) - $(date -d "${sent_at:-now}" +%s || echo 0)))
+check "the link's token expires 30 minutes after it was sent (AC7)" test "$expires_in" -ge 1740 -a "$expires_in" -le 1800
+clear_inbox || true
+reset_request reset@example.com >/dev/null || true
+check "a reset for an email puts one email with a reset link in Mailpit (AC1)" test \
+  "$(inbox_total)$(last_link | grep -c 'key=')" = 11
+clear_inbox || true
+unknown_username=$(reset_request nobody.here || true)
+unknown_email=$(reset_request nobody@example.com || true)
+check "a reset for an unknown username or email sends no email (AC2)" test "$(inbox_total)" = 0
+check "an unknown username or email gets the same page as a known one (AC2)" test \
+  "$(without_attempt "$answer" | md5sum)" = "$(without_attempt "$unknown_username" | md5sum)" -a \
+  "$(without_attempt "$unknown_username" | md5sum)" = "$(without_attempt "$unknown_email" | md5sum)"
 
 gateway_login login.user "$login_password" "$jar" >/dev/null
 sleep 12
