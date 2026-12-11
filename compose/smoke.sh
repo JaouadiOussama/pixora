@@ -331,7 +331,7 @@ mailpit=http://localhost:8025/api/v1
 inbox_total() { curl -sf "$mailpit/messages" | jq -r .total; }
 clear_inbox() { curl -sf -X DELETE "$mailpit/messages" >/dev/null; }
 forgot_link() { # the login page -> the "Forgot password?" URL
-  sed -n 's/.*href="\([^"]*reset-credentials[^"]*\)".*/\1/p' <<<"$1" | head -1 | sed 's/&amp;/\&/g'
+  sed -n 's/.*href="\([^"]*reset-credentials[^"]*\)".*/\1/p' <<<"$1" | head -1 | sed 's/&amp;/\&/g; s#^/#http://keycloak.localhost:8180/#'
 }
 reset_request() { # username or email -> the page Keycloak answers with
   local page action
@@ -339,7 +339,8 @@ reset_request() { # username or email -> the page Keycloak answers with
   action=$(curl -s -H "Cookie: $(cat "$cookies")" "$(forgot_link "$page")" | sed -n 's/.*id="kc-reset-password-form".*action="\([^"]*\)".*/\1/p' | head -1 | sed 's/&amp;/\&/g')
   curl -s -H "Cookie: $(cat "$cookies")" "$action" --data-urlencode "username=$1"
 }
-without_attempt() { sed -E 's/(session_code|execution|tab_id|client_data|client_id)=[^&"]*//g' <<<"$1"; }
+# What differs between two answers by design: the attempt's URL parameters, its session-check token and the username echoed back.
+without_attempt() { sed -E 's/(session_code|execution|tab_id|client_data|client_id)=[^&"]*//g; s/^ *"[A-Za-z0-9+\/=]{40,}"$//; s/(name="username" value=")[^"]*/\1/' <<<"$1"; }
 last_link() { # the reset link in the newest email
   curl -sf "$mailpit/message/latest" | jq -r .Text | grep -o -m1 'http://keycloak.localhost:8180[^[:space:]]*action-token[^[:space:]]*'
 }
