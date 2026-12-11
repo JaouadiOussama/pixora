@@ -15,7 +15,7 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "journeys", testMatch: "login.spec.ts" },
+    { name: "journeys", testMatch: ["login.spec.ts", "signup.spec.ts"] },
     { name: "idle", testMatch: "idle.spec.ts" },
   ],
 });

@@ -1,6 +1,6 @@
 # End-to-end tests
 
-[Playwright](https://playwright.dev) tests of the critical Pixora journeys, run in a real browser against the dev Compose stack ([engineering-guidelines.md](../docs/engineering-guidelines.md#4-testing)). So far: the login journey, one test per acceptance criterion of the log-in story.
+[Playwright](https://playwright.dev) tests of the critical Pixora journeys, run in a real browser against the dev Compose stack ([engineering-guidelines.md](../docs/engineering-guidelines.md#4-testing)). So far: the login journey and the sign-up journey, one test per acceptance criterion of each story.
 
 ## Run them
 
@@ -27,7 +27,7 @@ Settings come from the environment: `KEYCLOAK_ADMIN_PASSWORD` (required: the adm
 
 ## How the tests are written
 
-- **Each test creates its own user** through Keycloak's admin API, with a random name and password, and deletes it afterwards. Nothing is committed and no test depends on another's data.
+- **Each test creates its own user** through Keycloak's admin API, with a random name and password, and deletes it afterwards. A test that signs up through the form gets its own random name, email and password too (the `visitor` fixture) and removes the account it made, even when it fails. Nothing is committed and no test depends on another's data.
 - Web-first assertions only, no fixed waits, and **no retries**: a flaky test is a bug.
 - Test names say the behaviour. Add a journey as a new `tests/<journey>.spec.ts` and a project in `playwright.config.ts`.
 
