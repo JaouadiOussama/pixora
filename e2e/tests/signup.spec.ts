@@ -113,8 +113,9 @@ test("shouldRefuseAnEmailThatIsUsedWithDifferentCapitalsAndPointToLogIn", async 
   await submitSignUp(page, { ...visitor, email: user.email.toUpperCase() });
 
   await expect(page.getByText(messages.emailUsed)).toBeVisible();
+  // The footer's "Already have an account? Log in" is always there: the way out is the help under the email.
   await expect(
-    page.getByRole("link", { name: "Log in" }).first(),
+    page.locator("#email-used-help").getByRole("link", { name: "Log in" }),
   ).toBeVisible();
   expect(await findUsers({ email: user.email })).toHaveLength(1);
   expect(await findUsers({ username: visitor.username })).toEqual([]);
