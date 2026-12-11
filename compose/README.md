@@ -1,15 +1,16 @@
 # Dev Compose stack
 
-PostgreSQL, Redis, Keycloak with the `pixora` realm ([keycloak/pixora-realm.json](../keycloak/pixora-realm.json)) imported, and the gateway, user-service and web app, so login works end to end. It is for development only. The realm is deliberately partial: forgot password and SMTP arrive with their own tasks ([authentication.md](../docs/authentication.md#10-realm-as-code)).
+PostgreSQL, Redis, Keycloak with the `pixora` realm ([keycloak/pixora-realm.json](../keycloak/pixora-realm.json)) imported, and the gateway, user-service and web app, so login works end to end. It is for development only, with Mailpit to catch the emails Keycloak sends (the password reset link).
 
-| Service      | Address (loopback only)          | Notes                                                                                 |
-| ------------ | -------------------------------- | ------------------------------------------------------------------------------------- |
-| Gateway      | `http://localhost:8081`          | **The one door to Pixora**: the app, `/api/**` and the login, on one origin           |
-| Keycloak     | `http://keycloak.localhost:8180` | Admin console with `KEYCLOAK_ADMIN_*` from `.env`; the login page is served from here |
-| PostgreSQL   | `localhost:5432`                 | One server; `init.sh` creates the databases of Keycloak and user-service              |
-| Redis        | `localhost:6379`                 | Password from `.env`; the gateway's sessions                                          |
-| user-service | none                             | Reached by the gateway only, on the Compose network                                   |
-| web          | none                             | Reached by the gateway only, on the Compose network                                   |
+| Service      | Address (loopback only)          | Notes                                                                                                          |
+| ------------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Gateway      | `http://localhost:8081`          | **The one door to Pixora**: the app, `/api/**` and the login, on one origin                                    |
+| Keycloak     | `http://keycloak.localhost:8180` | Admin console with `KEYCLOAK_ADMIN_*` from `.env`; the login page is served from here                          |
+| Mailpit      | `http://localhost:8025`          | Inbox of every email Keycloak sends; the API is `/api/v1/messages`; SMTP (1025) is on the Compose network only |
+| PostgreSQL   | `localhost:5432`                 | One server; `init.sh` creates the databases of Keycloak and user-service                                       |
+| Redis        | `localhost:6379`                 | Password from `.env`; the gateway's sessions                                                                   |
+| user-service | none                             | Reached by the gateway only, on the Compose network                                                            |
+| web          | none                             | Reached by the gateway only, on the Compose network                                                            |
 
 Ports 3000 and 8080 stay free for the other tools on the dev laptop. The realm's callback URI assumes the gateway listens on `8081`, so open Pixora at `http://localhost:8081`.
 
@@ -34,6 +35,12 @@ USER_SERVICE_IMAGE=pixora-user-service:local docker compose up -d --wait   # als
 ```
 
 All configuration comes from environment variables ([deployment.md](../docs/deployment.md#2-image-workflow-from-stage-2)). To check the 30-minute rule by hand, shorten the gateway's idle timeout: `SESSION_IDLE_TIMEOUT=1m docker compose up -d --wait gateway`.
+
+## Forgot password and Mailpit
+
+"Forgot password?" on the login page sends an email with a reset link. Open the inbox at `http://localhost:8025`, or read the newest message from a script: `curl -s localhost:8025/api/v1/message/latest | jq -r .Text`. A reset for an unknown username or email shows the same confirmation and sends nothing. Mailpit keeps its mail in memory only, so `docker compose down` empties it.
+
+The link lasts 30 minutes. Three optional lines in `.env` change that or the mail server (defaults in [.env.example](.env.example)): `PIXORA_RESET_LINK_LIFESPAN` in seconds, for example `60` to watch a link expire, and `PIXORA_SMTP_HOST` and `PIXORA_SMTP_PORT`. They are read when the realm is imported, so apply a change with `docker compose down -v`. The realm's login timeout (`accessCodeLifespanLogin`, 60 minutes) must stay longer than the link: when it ends first, the link gives an error page in the browser that asked for it. Keycloak's separate 5-minute limit to fill in the new-password form after opening the link is left at its default.
 
 ## One issuer URL
 

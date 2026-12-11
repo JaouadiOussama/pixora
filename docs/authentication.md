@@ -14,14 +14,14 @@ Browser ──(cookie SESSION=abc)──► Gateway ──(Bearer <JWT>)──�
 
 ## 2. Actors
 
-| Actor                         | Role                                                                                                  |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **pixora-web** (Angular)      | Shows the UI. Holds no tokens. Sends the session cookie automatically and the CSRF header on writes.  |
-| **pixora-gateway**            | OAuth2 client (`oauth2Login`), session owner, CSRF check, `TokenRelay`.                               |
-| **Keycloak** (realm `pixora`) | Login, sign-up, logout and forgot-password pages; issues tokens.                                      |
-| **Services**                  | OAuth2 resource servers. They validate the JWT and keep no session.                                   |
-| **Redis**                     | Gateway sessions (Spring Session).                                                                    |
-| **Mailpit** (dev only)        | Catches Keycloak's emails (forgot password). Not set up yet: it comes with the forgot-password story. |
+| Actor                         | Role                                                                                                 |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| **pixora-web** (Angular)      | Shows the UI. Holds no tokens. Sends the session cookie automatically and the CSRF header on writes. |
+| **pixora-gateway**            | OAuth2 client (`oauth2Login`), session owner, CSRF check, `TokenRelay`.                              |
+| **Keycloak** (realm `pixora`) | Login, sign-up, logout and forgot-password pages; issues tokens.                                     |
+| **Services**                  | OAuth2 resource servers. They validate the JWT and keep no session.                                  |
+| **Redis**                     | Gateway sessions (Spring Session).                                                                   |
+| **Mailpit** (dev only)        | Catches Keycloak's emails (forgot password); inbox and API on `localhost:8025`.                      |
 
 ## 3. Login
 
@@ -181,10 +181,8 @@ The form is in English, in the Pixora look, and shows one sentence under the fie
 
 ## 7. Forgot password
 
-This is the target design: forgot password isn't on yet ([section 10](#10-realm-as-code)).
-
 1. On the login page the user clicks **Forgot password?**.
-2. Keycloak emails a reset link. In dev the email goes to **Mailpit**.
+2. Keycloak emails a reset link, valid for 30 minutes. In dev the email goes to **Mailpit**. The same confirmation shows for an unknown username or email, and no email is sent.
 3. The user sets a new password on a Keycloak page and is signed in, as in login.
 
 ## 8. Logout
@@ -230,7 +228,7 @@ The threats these settings answer, and the risks still open, are in the [threat 
 
 The `pixora` realm (clients, roles, mappers, registration settings, the user profile with the registration fields and their validators, the password policy, brute-force protection, the SSO idle timeout, the login theme) is the JSON file [`keycloak/pixora-realm.json`](../keycloak/pixora-realm.json) in this repo. The Pixora login theme is in [`keycloak/themes/pixora/`](../keycloak/themes/README.md). The dev stack mounts both into Keycloak, which imports the realm when it starts (`--import-realm`, [compose/README.md](../compose/README.md)). Any realm change goes through a pull request like code. Secrets are not stored in the file: the client secret is the placeholder `${PIXORA_BFF_SECRET}`, filled from the environment at import.
 
-Forgot password is still off in the realm (`resetPasswordAllowed: false`) and Mailpit and SMTP aren't set up yet; both come with the forgot-password story (section 7 is the target).
+Forgot password is on (`resetPasswordAllowed: true`). The realm sends mail to the SMTP server named by `PIXORA_SMTP_HOST` and `PIXORA_SMTP_PORT` (Mailpit in dev, no credentials in the file), and the reset link lasts `PIXORA_RESET_LINK_LIFESPAN` seconds, 1800 by default, set per action so other action links keep Keycloak's defaults. The login timeout (`accessCodeLifespanLogin`) is 3600 s so that it outlasts the link: when it ended first, the link gave an error page in the browser that asked for it. A production SMTP server is not set up yet.
 
 ### Gateway settings
 

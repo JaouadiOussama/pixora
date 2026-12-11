@@ -14,6 +14,7 @@
   "registrationEmailAsUsername": false,
   "editUsernameAllowed": false,
   "ssoSessionIdleTimeout": 1800,
+  "accessCodeLifespanLogin": 3600,
   "smtpServer": {
     "host": "${PIXORA_SMTP_HOST:mailpit}",
     "port": "${PIXORA_SMTP_PORT:1025}",

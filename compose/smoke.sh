@@ -93,6 +93,8 @@ check "the realm file holds no SMTP credentials" test \
 check "the reset link lasts 30 minutes, and no other action lifespan is set (AC7)" test \
   "$(jq -c '[.attributes | to_entries[] | select(.key | startswith("actionToken")) | [.key, .value]]' <<<"$realm")" = \
   '[["actionTokenGeneratedByUserLifespan.reset-credentials","1800"]]'
+check "a login attempt outlasts the reset link, so the link still opens in the same browser (AC7)" test \
+  "$(jq '.accessCodeLifespanLogin > 1800' <<<"$realm")" = true
 check "login theme is pixora (PIXO-14)" realm_is loginTheme pixora
 
 check "second user with the same email is rejected (AC2)" test \
