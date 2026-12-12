@@ -35,7 +35,7 @@ set -a && . "$envfile" && set +a
 compose() { docker compose -p "$project" --env-file "$envfile" "$@"; }
 cleanup() {
   [ $? -eq 0 ] || compose logs --tail 30 keycloak gateway user-service 2>&1 || true
-  rm -f "$jar" "$kc_cookies" "$cookies" "$cookies.headers" "$cookies.page"
+  rm -f "$jar" "$kc_cookies" "$cookies" "$cookies.headers" "$cookies.page" "$cookies.location" "$cookies".browser.*
   if $keep; then echo "Stack left running (project $project, env file $envfile)"; return; fi
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   rm -f "$envfile"
@@ -374,6 +374,120 @@ check "a reset for an unknown username or email sends no email (AC2)" test "$(in
 check "an unknown username or email gets the same page as a known one (AC2)" test \
   "$(without_attempt "$answer" | md5sum)" = "$(without_attempt "$unknown_username" | md5sum)" -a \
   "$(without_attempt "$unknown_username" | md5sum)" = "$(without_attempt "$unknown_email" | md5sum)"
+
+# The forgot-password pages (PIXO-39). A browser here is a file of Keycloak's cookies, one name=value per
+# line, because curl refuses the Secure cookies over plain http. browser_get follows Keycloak's redirects;
+# when one leaves for the app, it stops and keeps the address in "$cookies.location".
+browser_get() { # cookie file, URL, then optional curl arguments for the first request -> the page
+  local file=$1 url=$2 hop location
+  shift 2
+  : >"$cookies.location"
+  for hop in 1 2 3 4 5; do
+    curl -s -D "$cookies.headers" -o "$cookies.page" -H "Cookie: $(paste -sd';' "$file")" "$@" "$url"
+    while IFS= read -r cookie; do sed -i "/^${cookie%%=*}=/d" "$file"; echo "$cookie" >>"$file"; done < <(
+      tr -d '\r' <"$cookies.headers" | sed -n 's/^[Ss]et-[Cc]ookie: *\([^;]*\);.*/\1/p')
+    location=$(tr -d '\r' <"$cookies.headers" | sed -n 's/^[Ll]ocation: *//p')
+    case $location in
+      "") break ;;
+      /*) url=http://keycloak.localhost:8180$location ;;
+      http://keycloak.localhost:8180/*) url=$location ;;
+      *) echo "$location" >"$cookies.location"; break ;;
+    esac
+    set --
+  done
+  cat "$cookies.page"
+}
+new_browser() { mktemp "$cookies.browser.XXXXXX"; }
+feedback() { tr -d '\n' <<<"$1" | grep -o 'kc-feedback-text">[^<]*' | head -1 | sed "s/.*kc-feedback-text\">//; s/&#39;/'/g; s/&quot;/\"/g"; }
+reset_form() { # browser -> the request form, as the login page's "Forgot password?" opens it
+  browser_get "$1" "$(forgot_link "$(browser_get "$1" "$authorize_url")")"
+}
+ask_for_reset() { # browser, username -> the page after the form; the email lands in Mailpit
+  browser_get "$1" "$(sed -n 's/.*id="kc-reset-password-form".*action="\([^"]*\)".*/\1/p' <<<"$(reset_form "$1")" | head -1 | sed 's/&amp;/\&/g')" \
+    --data-urlencode "username=$2"
+}
+set_password() { # browser, the update page, new password, confirmation -> the page after it
+  local hidden=() field # the form's hidden fields are sent too, as a browser does
+  while IFS= read -r field; do hidden+=(--data-urlencode "$field"); done < <(
+    grep -o '<input type="hidden" name="[^"]*" value="[^"]*"' <<<"$2" | sed 's/.*name="\([^"]*\)" value="\([^"]*\)"/\1=\2/')
+  browser_get "$1" "$(sed -n 's/.*id="kc-passwd-update-form".*action="\([^"]*\)".*/\1/p' <<<"$2" | head -1 | sed 's/&amp;/\&/g')" \
+    --data-urlencode "password-new=$3" --data-urlencode "password-confirm=$4" "${hidden[@]}"
+}
+set_reset_link_lifespan() { # seconds
+  realm=$(api "$admin")
+  api "$admin" -X PUT -H 'Content-Type: application/json' \
+    -d "$(jq -c '.attributes["actionTokenGeneratedByUserLifespan.reset-credentials"] = "'"$1"'"' <<<"$realm")"
+}
+forgot_password=$(secret)
+TEST_USER_PASSWORD=$forgot_password ./create-test-user.sh forgot.user forgot@example.com >/dev/null
+forgot_id=$(api "$admin/users?username=forgot.user&exact=true" | jq -r '.[0].id')
+confirmation="If an account matches, we have sent you an email with a link to reset your password."
+clear_inbox || true
+reset_browser=$(new_browser)
+asked=$(ask_for_reset "$reset_browser" forgot.user || true)
+asked_unknown=$(ask_for_reset "$(new_browser)" nobody.here || true)
+check "the answer for a known account is exactly the confirmation (AC1)" test "$(feedback "$asked")" = "$confirmation"
+check "the answer for an unknown account is exactly the same text (AC2)" test "$(feedback "$asked_unknown")" = "$confirmation"
+check "the request form says \"Forgot your password?\" with a \"Back to log in\" link, in the Pixora look" test \
+  "$(reset_form "$(new_browser)" | tr -d '\n' | grep -c -E '<title>Pixora</title>.*pixora.css.*Forgot your password\?.*Back to log in')" = 1
+
+link=$(last_link || true)
+kc_login forgot.user "$forgot_password" >/dev/null || true
+before=$(api "$admin/users/$forgot_id/sessions" | jq -c '[.[].id]')
+password_date() { api "$admin/users/$forgot_id/credentials" | jq -r '.[0].createdDate'; }
+password_set_on=$(password_date)
+update_page=$(browser_get "$reset_browser" "$link" || true)
+check "the new-password page asks for the password twice, in the Pixora look (AC3)" test \
+  "$(tr -d '\n' <<<"$update_page" | grep -c -E '<title>Pixora</title>.*pixora.css.*name="password-new".*name="password-confirm"')" = 1
+check "the new-password page has no \"Sign out from other devices\" box, only a hidden logout-sessions=on (R10)" test \
+  "$(grep -c 'type="checkbox"' <<<"$update_page")$(grep -c '<input type="hidden" name="logout-sessions" value="on"' <<<"$update_page")" = 01
+# Each answer is the page again with a new form action, so the next attempt posts to that one.
+too_short=$(set_password "$reset_browser" "$update_page" short1 short1 || true)
+check "a password under 8 characters says its rule (AC5)" test "$(feedback "$too_short")" = "The password must have at least 8 characters."
+no_match=$(set_password "$reset_browser" "$too_short" "$good_password" "${good_password}x" || true)
+check "passwords that don't match say so (AC5)" test "$(field_error password-confirm "$no_match")" = "The two passwords don't match."
+check "the two refused attempts left the password as it was (AC5)" test "$(password_date)" = "$password_set_on"
+set_password "$reset_browser" "$no_match" "$good_password" "$good_password" >/dev/null || true
+check "the reset signs the browser in: it ends at the app's callback with a code (AC3)" grep -q 'code=' "$cookies.location"
+check "a valid new password replaces the old one (AC3)" test "$(password_date)" != "$password_set_on"
+after=$(api "$admin/users/$forgot_id/sessions" | jq -c '[.[].id]')
+check "the session opened before the reset is gone, and the reset browser has its own (R10, AC8)" test \
+  "$(jq -n --argjson b "$before" --argjson a "$after" '($b | length) == 1 and ($a | length) == 1 and ($a[0] != $b[0])')" = true
+
+used=$(browser_get "$reset_browser" "$link" || true)
+used_fresh=$(browser_get "$(new_browser)" "$link" || true)
+new_link_href() { sed -n 's/.*id="pixora-new-reset-link"[^>]*href="\([^"]*\)".*/\1/p' <<<"$1" | head -1 | sed 's/&amp;/\&/g; s#^/#http://keycloak.localhost:8180/#'; }
+check "a used link says it is no longer valid and offers a new link, in the Pixora look (AC6)" test \
+  "$(tr -d '\n' <<<"$used" | grep -c -E '<title>Pixora</title>.*pixora.css.*This link is no longer valid\..*pixora-new-reset-link')" = 1
+check "a used link opened in another browser says the same (AC6)" test \
+  "$(tr -d '\n' <<<"$used_fresh" | grep -c -E 'This link is no longer valid\..*pixora-new-reset-link')" = 1
+check "the new-link button works with no login in progress: it opens the request form (AC6)" test \
+  "$(browser_get "$(new_browser)" "$(new_link_href "$used_fresh")" | grep -c 'id="kc-reset-password-form"')" = 1
+
+# The link opened in another browser: the password is changed, and Keycloak ends on its info page.
+clear_inbox || true
+ask_for_reset "$(new_browser)" forgot.user >/dev/null || true
+other_browser=$(new_browser)
+other_update=$(browser_get "$other_browser" "$(last_link || true)" || true)
+changed=$(set_password "$other_browser" "$other_update" "$good_password" "$good_password" || true)
+check "a reset with no login in progress says the password was changed and links to the app" test \
+  "$(tr -d '\n' <<<"$changed" | grep -c -E 'Password changed.*Your password was changed\..*href="http://localhost:8081/welcome"')" = 1
+
+# An expired link, with a one-second lifespan: no login in progress (error page) and one in progress (login page).
+set_reset_link_lifespan 1
+clear_inbox || true
+progress_browser=$(new_browser)
+ask_for_reset "$progress_browser" forgot.user >/dev/null || true
+expired_link=$(last_link || true)
+sleep 2
+expired=$(browser_get "$(new_browser)" "$expired_link" || true)
+expired_in_progress=$(browser_get "$progress_browser" "$expired_link" || true)
+set_reset_link_lifespan 1800
+check "an expired link with no login in progress says so and offers a new link (AC7)" test \
+  "$(tr -d '\n' <<<"$expired" | grep -c -E '<title>Pixora</title>.*pixora.css.*This link has expired\..*pixora-new-reset-link')" = 1
+check "an expired link with a login in progress says so on the login page, next to \"Forgot password?\" (AC7)" test \
+  "$(feedback "$expired_in_progress")" = 'This link has expired. Choose "Forgot password?" to get a new one.' -a \
+  "$(grep -c 'id="kc-form-login"' <<<"$expired_in_progress")" = 1
 
 gateway_login login.user "$login_password" "$jar" >/dev/null
 sleep 12
