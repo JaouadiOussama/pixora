@@ -183,7 +183,10 @@ The form is in English, in the Pixora look, and shows one sentence under the fie
 
 1. On the login page the user clicks **Forgot password?**.
 2. Keycloak emails a reset link, valid for 30 minutes. In dev the email goes to **Mailpit**. The same confirmation shows for an unknown username or email, and no email is sent.
-3. The user sets a new password on a Keycloak page and is signed in, as in login.
+3. The user sets a new password on a Keycloak page and is signed in, as in login. The page asks for the password twice and says which rule failed (at least 8 characters, or the two fields don't match). Every reset ends the user's other sessions; the browser that did the reset keeps its new one.
+4. A link that was used shows "This link is no longer valid." and one that is older than 30 minutes shows "This link has expired."; both offer **Ask for a new link**, which opens the request form from a browser with no login in progress. When the link is opened in another browser, the page after the reset says the password was changed and links back to the app.
+
+The pages are the theme's `login-update-password.ftl`, `error.ftl` and the texts in `messages_en.properties` ([keycloak/themes/README.md](../keycloak/themes/README.md#the-forgot-password-pages)).
 
 ## 8. Logout
 
@@ -241,7 +244,7 @@ The threats these settings answer, and the risks still open, are in the [threat 
 
 ## 10. Realm as code
 
-The `pixora` realm (clients, roles, mappers, registration settings, the user profile with the registration fields and their validators, the password policy, brute-force protection, the SSO idle timeout, the login theme, the post-logout redirect URI) is the JSON file [`keycloak/pixora-realm.json`](../keycloak/pixora-realm.json) in this repo. The Pixora login theme is in [`keycloak/themes/pixora/`](../keycloak/themes/README.md). The dev stack mounts both into Keycloak, which imports the realm when it starts (`--import-realm`, [compose/README.md](../compose/README.md)). Any realm change goes through a pull request like code. Secrets are not stored in the file: the client secret is the placeholder `${PIXORA_BFF_SECRET}`, filled from the environment at import.
+The `pixora` realm (clients, roles, mappers, registration settings, the user profile with the registration fields and their validators, the password policy, brute-force protection, the SSO idle timeout, the login theme, the post-logout redirect URI, the link back to the app on Keycloak's own pages) is the JSON file [`keycloak/pixora-realm.json`](../keycloak/pixora-realm.json) in this repo. The Pixora login theme is in [`keycloak/themes/pixora/`](../keycloak/themes/README.md). The dev stack mounts both into Keycloak, which imports the realm when it starts (`--import-realm`, [compose/README.md](../compose/README.md)). Any realm change goes through a pull request like code. Secrets are not stored in the file: the client secret is the placeholder `${PIXORA_BFF_SECRET}`, filled from the environment at import.
 
 Forgot password is on (`resetPasswordAllowed: true`). The realm sends mail to the SMTP server named by `PIXORA_SMTP_HOST` and `PIXORA_SMTP_PORT` (Mailpit in dev, no credentials in the file), and the reset link lasts `PIXORA_RESET_LINK_LIFESPAN` seconds, 1800 by default, set per action so other action links keep Keycloak's defaults. The login timeout (`accessCodeLifespanLogin`) is 3600 s so that it outlasts the link: when it ended first, the link gave an error page in the browser that asked for it. A production SMTP server is not set up yet.
 

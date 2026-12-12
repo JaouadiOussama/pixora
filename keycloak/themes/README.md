@@ -1,14 +1,16 @@
 # Keycloak themes
 
-`pixora/login/` is the login theme of the `pixora` realm (`loginTheme` in [pixora-realm.json](../pixora-realm.json)). It extends Keycloak's default login theme (`keycloak.v2`) and overrides only the registration page, so the login form behaves exactly like Keycloak's: a wrong password and an unknown user both show "Invalid username or password.", the username is kept and the password field is emptied ([authentication.md](../../docs/authentication.md#3-login)).
+`pixora/login/` is the login theme of the `pixora` realm (`loginTheme` in [pixora-realm.json](../pixora-realm.json)). It extends Keycloak's default login theme (`keycloak.v2`) and overrides the registration page and the forgot-password pages, so the login form behaves exactly like Keycloak's: a wrong password and an unknown user both show "Invalid username or password.", the username is kept and the password field is emptied ([authentication.md](../../docs/authentication.md#3-login)).
 
-| File                                    | What it does                                                                    |
-| --------------------------------------- | ------------------------------------------------------------------------------- |
-| `login/theme.properties`                | Parent theme and stylesheets                                                    |
-| `login/register.ftl`                    | The sign-up page (a copy of Keycloak's, see below)                              |
-| `login/messages/messages_en.properties` | The page title, the "Log in" and "Sign up" texts and the sign-up rule messages  |
-| `login/resources/css/pixora.css`        | The palette (CSS custom properties) and the look of the card, buttons and links |
-| `login/resources/img/logo.svg`          | The wordmark                                                                    |
+| File                                    | What it does                                                                                              |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `login/theme.properties`                | Parent theme and stylesheets                                                                              |
+| `login/register.ftl`                    | The sign-up page (a copy of Keycloak's, see below)                                                        |
+| `login/login-update-password.ftl`       | The new-password page, with no "Sign out from other devices" box                                          |
+| `login/error.ftl`                       | The error page, with "Ask for a new link" under a used or expired reset link                              |
+| `login/messages/messages_en.properties` | The page title, the "Log in" and "Sign up" texts, the sign-up rule messages and the forgot-password texts |
+| `login/resources/css/pixora.css`        | The palette (CSS custom properties) and the look of the card, buttons and links                           |
+| `login/resources/img/logo.svg`          | The wordmark                                                                                              |
 
 ## The Pixora brand
 
@@ -36,6 +38,16 @@ When the Keycloak image in [compose.yaml](../../compose/compose.yaml) changes, c
 
 The rule messages override Keycloak's keys: `error-invalid-length` (username length, the only field with a minimum and a maximum), `pixoraUsernameCharacters` (set as the `error-message` of the username pattern in the realm), `usernameExistsMessage`, `emailExistsMessage`, `invalidEmailMessage` and `error-invalid-email`, `invalidPasswordMinLengthMessage`, `invalidPasswordNotUsernameMessage` and `invalidPasswordConfirmMessage`.
 
+## The forgot-password pages
+
+The request form is Keycloak's own `login-reset-password.ftl`; only its texts change ("Forgot your password?", "Back to log in"). The confirmation is Keycloak's `emailSentMessage`, shown on the login page, and says the same for a known and an unknown account. The other pages:
+
+- `login/login-update-password.ftl` is Keycloak 26.8.2's page with the "Sign out from other devices" checkbox replaced by `<input type="hidden" name="logout-sessions" value="on">`. Keycloak shows the box unchecked and keeps the other sessions then, so a reset would leave an attacker who already has a session logged in (threat model R10). The rule messages are the sign-up ones (`invalidPasswordMinLengthMessage`, and `notMatchPasswordMessage` for the two fields).
+- `login/error.ftl` is Keycloak's page plus an **Ask for a new link** button under the two messages Keycloak sends for a link that was used (`expiredActionMessage`) or has expired with no login in progress in this browser (`expiredActionTokenNoSessionMessage`). The button goes to `url.loginResetCredentialsUrl`, Keycloak's reset entry for `pixora-bff`, which works from a browser with no cookies. With a login in progress, an expired link ends on the login page (`expiredActionTokenSessionExistsMessage`), which already has **Forgot password?**.
+- The page after a reset in a browser with no login in progress is Keycloak's own info page. Its texts are `accountUpdatedTitle` and `accountUpdatedMessage`, and its link back is `pixora-bff`'s `baseUrl` in the realm (`http://localhost:8081/welcome` in dev), shown as "Back to Pixora" (`backToApplication`). Change `baseUrl` with the redirect URIs at go-live.
+
+When the Keycloak image changes, compare `login-update-password.ftl` and `error.ftl` with the new `theme/keycloak.v2/login/login-update-password.ftl` and `theme/base/login/error.ftl`, and check that the message keys above still exist.
+
 ## Change the theme
 
-The dev stack mounts the folder into Keycloak, which runs in dev mode (`start-dev`) without a theme cache: edit a file and reload the page. The realm setting `loginTheme` only applies to a new realm import, so on an existing dev stack run `docker compose down -v` once ([compose/README.md](../../compose/README.md#start-stop-reset)). `compose/smoke.sh` checks the theme, the login error messages and every sign-up message.
+The dev stack mounts the folder into Keycloak, which runs in dev mode (`start-dev`) without a theme cache: edit a file and reload the page. The realm setting `loginTheme` only applies to a new realm import, so on an existing dev stack run `docker compose down -v` once ([compose/README.md](../../compose/README.md#start-stop-reset)). `compose/smoke.sh` checks the theme, the login error messages, every sign-up message and the forgot-password pages. An existing dev stack needs `docker compose down -v` once for the realm's `baseUrl`.
