@@ -1,6 +1,6 @@
 # End-to-end tests
 
-[Playwright](https://playwright.dev) tests of the critical Pixora journeys, run in a real browser against the dev Compose stack ([engineering-guidelines.md](../docs/engineering-guidelines.md#4-testing)). So far: the login journey and the sign-up journey, one test per acceptance criterion of each story.
+[Playwright](https://playwright.dev) tests of the critical Pixora journeys, run in a real browser against the dev Compose stack ([engineering-guidelines.md](../docs/engineering-guidelines.md#4-testing)). So far: the login, sign-up and logout journeys, one test per acceptance criterion of each story.
 
 ## Run them
 

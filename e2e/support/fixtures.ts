@@ -102,3 +102,10 @@ export async function signUp(page: Page, form: SignUpForm): Promise<void> {
     "Welcome, ",
   );
 }
+
+/** Chooses "Log out" in the header and waits for the signed-out start page. */
+export async function logOut(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page).toHaveURL("/welcome");
+  await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+}
