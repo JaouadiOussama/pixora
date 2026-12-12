@@ -363,6 +363,22 @@ check "the reset email comes from Pixora, to the account's address (AC1)" test \
 sent_at=$(curl -sf "$mailpit/message/latest" | jq -r .Date || true)
 expires_in=$(($(jwt_claim "$(last_link | sed 's/.*[?&]key=\([^&]*\).*/\1/' || true)" exp || echo 0) - $(date -d "${sent_at:-now}" +%s || echo 0)))
 check "the link's token expires 30 minutes after it was sent (AC7)" test "$expires_in" -ge 1740 -a "$expires_in" -le 1800
+
+# The reset email itself (PIXO-40): the Pixora email theme, in its HTML and plain-text parts.
+reset_email=$(curl -sf "$mailpit/message/latest" || true)
+reset_html=$(jq -r .HTML <<<"$reset_email" | tr -d '\n')
+reset_text=$(jq -r .Text <<<"$reset_email")
+ignore_it="If you didn't ask for this, you can ignore this email"
+check "email theme is pixora (PIXO-40)" realm_is emailTheme pixora
+check "the reset email's subject names Pixora (PIXO-40)" test "$(jq -r .Subject <<<"$reset_email")" = "Reset your Pixora password"
+check "the HTML part has the Pixora name, a reset button and the same link as plain text (PIXO-40)" test \
+  "$(grep -c -E 'Pixora' <<<"$reset_html")$(grep -o -E '<a [^>]*href="http://keycloak\.localhost:8180[^"]*action-token[^"]*"' <<<"$reset_html" | sort -u | wc -l)$(grep -c -E '>[[:space:]]*Reset password[[:space:]]*</a>' <<<"$reset_html")" = 111
+check "the HTML part says the link lasts 30 minutes (PIXO-40)" grep -q -E 'expires? in 30 minutes' <<<"$reset_html"
+check "the HTML part says to ignore the email if it wasn't you (PIXO-40)" grep -q -F "$ignore_it" <<<"$reset_html"
+check "the HTML part loads nothing remote (PIXO-40)" test \
+  "$(grep -c -i -E '(src|srcset|background)=|<link|<script|<img|@import|url\(' <<<"$reset_html")" = 0
+check "the plain-text part has the link, the 30 minutes and the ignore line (PIXO-40)" test \
+  "$(last_link | grep -c 'key=')$(grep -c -E 'expires? in 30 minutes' <<<"$reset_text")$(grep -c -F "$ignore_it" <<<"$reset_text")" = 111
 clear_inbox || true
 reset_request reset@example.com >/dev/null || true
 check "a reset for an email puts one email with a reset link in Mailpit (AC1)" test \
