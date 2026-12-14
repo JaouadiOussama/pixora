@@ -366,7 +366,7 @@ check "the link's token expires 30 minutes after it was sent (AC7)" test "$expir
 
 # The reset email itself (PIXO-40): the Pixora email theme, in its HTML and plain-text parts.
 reset_email=$(curl -sf "$mailpit/message/latest" || true)
-reset_html=$(jq -r .HTML <<<"$reset_email" | tr -d '\n')
+reset_html=$(jq -r .HTML <<<"$reset_email" | tr -d '\n' | sed "s/&#39;/'/g")
 reset_text=$(jq -r .Text <<<"$reset_email")
 ignore_it="If you didn't ask for this, you can ignore this email"
 check "email theme is pixora (PIXO-40)" realm_is emailTheme pixora

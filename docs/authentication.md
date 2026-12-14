@@ -182,7 +182,7 @@ The form is in English, in the Pixora look, and shows one sentence under the fie
 ## 7. Forgot password
 
 1. On the login page the user clicks **Forgot password?**.
-2. Keycloak emails a reset link, valid for 30 minutes. In dev the email goes to **Mailpit**. The same confirmation shows for an unknown username or email, and no email is sent.
+2. Keycloak emails a reset link, valid for 30 minutes. The email comes from "Pixora", is in the Pixora look (the `pixora` email theme) and says to ignore it if the user didn't ask for a reset. In dev the email goes to **Mailpit**. The same confirmation shows for an unknown username or email, and no email is sent.
 3. The user sets a new password on a Keycloak page and is signed in, as in login.
 
 ## 8. Logout
