@@ -88,9 +88,7 @@ test("shouldAskToLogInWhenReloadingTheOtherTabAfterLoggingOutInOne", async ({
   await expect(otherTab.getByText(user.email)).toHaveCount(0);
 });
 
-// The app shows "My account" from the user it already holds and sends no request, so the other tab
-// still shows the email after logout (PIXO-98). Remove `fixme` when that bug is fixed.
-test.fixme("shouldAskToLogInWhenOpeningMyAccountInTheOtherTabAfterLoggingOutInOne", async ({
+test("shouldAskToLogInWhenOpeningMyAccountInTheOtherTabAfterLoggingOutInOne", async ({
   page,
   user,
 }) => {
