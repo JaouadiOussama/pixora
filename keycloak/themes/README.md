@@ -12,6 +12,19 @@
 | `login/resources/css/pixora.css`        | The palette (CSS custom properties) and the look of the card, buttons and links                           |
 | `login/resources/img/logo.svg`          | The wordmark                                                                                              |
 
+## The password-reset email
+
+`pixora/email/` is the email theme (`emailTheme` in the realm file). It extends Keycloak's `keycloak` email theme and overrides only the password-reset email, so every other email keeps Keycloak's template and text. Everything is in English.
+
+| File                                    | What it does                                                                             |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `email/theme.properties`                | Parent theme                                                                             |
+| `email/messages/messages_en.properties` | The subject ("Reset your Pixora password") and the texts of both parts                   |
+| `email/html/password-reset.ftl`         | The HTML part: name and logo, a **Reset password** button, the link, expiry, ignore line |
+| `email/text/password-reset.ftl`         | The plain-text part, with the same link, expiry and ignore line                          |
+
+The HTML part uses table layout and inline styles with the palette below, and loads nothing from outside: mail apps block remote content, and Gmail and Outlook block SVG and data URIs, so the logo is the white "P" on a purple square next to the name, written in HTML and CSS. The sender name "Pixora" and the 30-minute lifespan come from the realm (`smtpServer`, `actionTokenGeneratedByUserLifespan.reset-credentials`), not from the theme. Like `loginTheme`, `emailTheme` only applies to a new realm import. `compose/smoke.sh` checks the subject, both parts and that the HTML loads nothing remote.
+
 ## The Pixora brand
 
 The palette and the logo are defined here and nowhere else. pixora-web copies these values, so change them in both places together.
