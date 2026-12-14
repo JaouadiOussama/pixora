@@ -414,6 +414,7 @@ set_password() { # browser, the update page, new password, confirmation -> the p
     --data-urlencode "password-new=$3" --data-urlencode "password-confirm=$4" "${hidden[@]}"
 }
 set_reset_link_lifespan() { # seconds
+  local realm
   realm=$(api "$admin")
   api "$admin" -X PUT -H 'Content-Type: application/json' \
     -d "$(jq -c '.attributes["actionTokenGeneratedByUserLifespan.reset-credentials"] = "'"$1"'"' <<<"$realm")"
@@ -463,6 +464,15 @@ check "a used link opened in another browser says the same (AC6)" test \
   "$(tr -d '\n' <<<"$used_fresh" | grep -c -E 'This link is no longer valid\..*pixora-new-reset-link')" = 1
 check "the new-link button works with no login in progress: it opens the request form (AC6)" test \
   "$(browser_get "$(new_browser)" "$(new_link_href "$used_fresh")" | grep -c 'id="kc-reset-password-form"')" = 1
+
+# Keycloak sends the same message key for a used link and for a login form posted twice (back button, second tab):
+# the login page must not talk about a link then.
+stale_browser=$(new_browser)
+stale_action=$(form_action "$(browser_get "$stale_browser" "$authorize_url")")
+browser_get "$stale_browser" "$stale_action" --data-urlencode username=forgot.user --data-urlencode password=wrong-password-5 >/dev/null || true
+stale=$(browser_get "$stale_browser" "$stale_action" --data-urlencode username=forgot.user --data-urlencode password=wrong-password-5 || true)
+check "a login form posted twice says the page expired, not that a link is invalid (AC6)" test \
+  "$(feedback "$stale")" = "This page has expired. Please try again."
 
 # The link opened in another browser: the password is changed, and Keycloak ends on its info page.
 clear_inbox || true

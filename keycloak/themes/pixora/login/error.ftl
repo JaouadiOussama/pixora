@@ -8,7 +8,12 @@
         ${kcSanitize(msg("errorTitle"))?no_esc}
     <#elseif section = "form">
         <div id="kc-error-message">
-            <p class="instruction">${kcSanitize(message.summary)?no_esc}</p>
+            <#-- A used reset link ends here with expiredActionMessage, which also covers other expired pages. -->
+            <#if message.summary == msg("expiredActionMessage")>
+                <p class="instruction">${msg("pixoraLinkNoLongerValid")}</p>
+            <#else>
+                <p class="instruction">${kcSanitize(message.summary)?no_esc}</p>
+            </#if>
             <#if traceId??>
                 <p class="instruction" id="traceId">${msg("traceIdSupportMessage", traceId)}</p>
             </#if>
