@@ -56,6 +56,7 @@
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
+      "baseUrl": "http://localhost:8081/welcome",
       "clientAuthenticatorType": "client-secret",
       "secret": "${PIXORA_BFF_SECRET}",
       "standardFlowEnabled": true,

@@ -78,3 +78,9 @@
   outline: 2px solid var(--pixora-primary);
   outline-offset: 2px;
 }
+
+/* The error and info pages (a link that was used or has expired, a password that was changed): room between the message and the links. */
+#kc-error-message p,
+#kc-info-message p {
+  margin-block: 0 var(--pf-v5-global--spacer--md);
+}
