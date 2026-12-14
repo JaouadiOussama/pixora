@@ -181,10 +181,40 @@ The form is in English, in the Pixora look, and shows one sentence under the fie
 
 ## 7. Forgot password
 
-1. On the login page the user clicks **Forgot password?**.
-2. Keycloak emails a reset link, valid for 30 minutes. The email comes from "Pixora", is in the Pixora look (the `pixora` email theme) and says to ignore it if the user didn't ask for a reset. In dev the email goes to **Mailpit**. The same confirmation shows for an unknown username or email, and no email is sent.
-3. The user sets a new password on a Keycloak page and is signed in, as in login. The page asks for the password twice and says which rule failed (at least 8 characters, or the two fields don't match). Every reset ends the user's other sessions; the browser that did the reset keeps its new one.
-4. A link that was used shows "This link is no longer valid." and one that is older than 30 minutes shows "This link has expired."; both offer **Ask for a new link**, which opens the request form from a browser with no login in progress. When the link is opened in another browser, the page after the reset says the password was changed and links back to the app.
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User (browser)
+    participant G as Gateway (BFF)
+    participant K as Keycloak
+    participant M as Mail server (Mailpit in dev)
+
+    U->>K: On the login page (section 3), click "Forgot password?"
+    U->>K: Username or email
+    opt An account matches
+        K->>M: Email "Reset your Pixora password" with a one-time link, valid 30 minutes
+    end
+    K-->>U: Login page: "If an account matches, we have sent you an email..."
+    U->>K: Open the link from the email
+    K-->>U: New-password page
+    U->>K: New password twice, and the hidden logout-sessions=on
+    K->>K: Set the password, end the user's other sessions
+    alt The login is still in progress in this browser
+        K-->>U: 302 to /login/oauth2/code/keycloak with code and state
+        U->>G: Callback, then as in login (section 3)
+        G-->>U: 302 to the start page /, signed in
+    else Another browser, or the login in progress has timed out
+        K-->>U: "Password changed" page with "Back to Pixora" (/welcome)
+    end
+```
+
+- **The link** lasts 30 minutes and works once. The lifetime is a realm setting, `PIXORA_RESET_LINK_LIFESPAN` (section 10), so a test can shorten it. A used link shows "This link is no longer valid." and an expired one "This link has expired."; both offer **Ask for a new link**, which opens the request form even in a browser with no login in progress. When a login is in progress in that browser, an expired link ends on the login page instead, which says to choose **Forgot password?**.
+- **Unknown account.** The confirmation is the same and no email is sent, so the form doesn't tell anyone whether an account exists.
+- **The email** comes from "Pixora" (the realm's SMTP settings, section 10) and is in the Pixora look (the `pixora` email theme). It gives the link as a button and as text, says how long it lasts, and says to ignore the email if the user didn't ask for a reset.
+- **The new password** follows the sign-up policy (section 6). The page asks for it twice and says which rule failed: at least 8 characters, or the two fields don't match. Keycloak gives the user 5 minutes to fill it in after opening the link (its default).
+- **Where the user lands.** In the browser that asked for the link, while its login is still in progress, Keycloak finishes that login: the gateway gets a code as in section 3 and the user lands on `/` signed in. Keycloak keeps a login in progress for 60 minutes (`accessCodeLifespanLogin`, section 10), longer than the link. In another browser, or after that, there is no login to finish: Keycloak shows "Password changed" with **Back to Pixora**, which goes to `/welcome`, and the user logs in with the new password.
+- **Other sessions end.** The new-password page always sends a hidden `logout-sessions=on` instead of Keycloak's "Sign out from other devices" box, which Keycloak shows unchecked. So every reset ends the user's other Keycloak sessions and their refresh tokens ([threat model](security/login-and-sign-up.md), R10). The browser that set the password keeps the session the reset opened. Another device's gateway session keeps its access token until it expires, at most 5 minutes (section 9). Its next API call after that needs a refresh, which gets `invalid_grant`, so the gateway answers `401` and the app starts the login (section 4). In short, another device is signed out within 5 minutes, on its next action.
+- **In dev** every email goes to Mailpit: the inbox is `http://localhost:8025`, and `curl -s localhost:8025/api/v1/message/latest` reads the newest one ([compose/README.md](../compose/README.md#forgot-password-and-mailpit), [hub commands](../CLAUDE.md#commands)). A production SMTP server is not set up yet.
 
 The pages are the theme's `login-update-password.ftl`, `error.ftl` and the texts in `messages_en.properties` ([keycloak/themes/README.md](../keycloak/themes/README.md#the-forgot-password-pages)).
 
