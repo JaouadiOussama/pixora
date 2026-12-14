@@ -372,7 +372,7 @@ ignore_it="If you didn't ask for this, you can ignore this email"
 check "email theme is pixora (PIXO-40)" realm_is emailTheme pixora
 check "the reset email's subject names Pixora (PIXO-40)" test "$(jq -r .Subject <<<"$reset_email")" = "Reset your Pixora password"
 check "the HTML part has the Pixora name, a reset button and the same link as plain text (PIXO-40)" test \
-  "$(grep -c -E 'Pixora' <<<"$reset_html")$(grep -o -E '<a [^>]*href="http://keycloak\.localhost:8180[^"]*action-token[^"]*"' <<<"$reset_html" | sort -u | wc -l)$(grep -c -E '>[[:space:]]*Reset password[[:space:]]*</a>' <<<"$reset_html")" = 111
+  "$(grep -c -E 'Pixora' <<<"$reset_html")$(grep -o -E '<a [^>]*href="http://keycloak\.localhost:8180[^"]*action-token[^"]*"' <<<"$reset_html" | wc -l)$(grep -c -E '>[[:space:]]*Reset password[[:space:]]*</a>' <<<"$reset_html")$(grep -o -E '>http://keycloak\.localhost:8180[^<]*action-token[^<]*</a>' <<<"$reset_html" | wc -l)" = 1211
 check "the HTML part says the link lasts 30 minutes (PIXO-40)" grep -q -E 'expires? in 30 minutes' <<<"$reset_html"
 check "the HTML part says to ignore the email if it wasn't you (PIXO-40)" grep -q -F "$ignore_it" <<<"$reset_html"
 check "the HTML part loads nothing remote (PIXO-40)" test \
