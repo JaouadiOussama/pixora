@@ -50,8 +50,8 @@ The rule applies to every field where a user types free text (display name, bio,
 6. **Length.** A field is too long, with field error code `TOO_LONG`, if it has more grapheme clusters than its limit (`Intl.Segmenter` in the app, `BreakIterator.getCharacterInstance()` in the services), or more code points than **10 × the limit**. The second check, the safety cap, bounds storage: one grapheme cluster can hold any number of accents.
 7. **In the contract,** each such field has `maxLength` set to the safety cap (10 × the limit, in code points), and its `description` gives the real limit in characters and links this ADR. `minLength` isn't used: an empty value means "remove" (step 3).
 8. **In the app,** the counter and the client-side check use the text as it will be sent, after steps 1 and 2. The app sends the cleaned text; the service cleans it again and its answer wins.
-9. **In the services,** one helper per service applies steps 1 to 6, used through a custom Bean Validation constraint instead of `@Size`.
-10. **In the database,** the column is `text` with a `CHECK` that holds the invariant the service already enforces: no empty string, and at most the safety cap in code points (`CHECK (char_length(bio) BETWEEN 1 AND 1500)`; PostgreSQL's `char_length` counts code points in UTF-8). PostgreSQL can't count grapheme clusters, so the real limit stays in the service.
+9. **In the services,** one helper per service has a `clean` step (steps 1 to 3) that returns the cleaned text, and a `check` step (steps 4 to 6) that runs on it. The service cleans the request value first (for example in the request record's compact constructor), validates the cleaned value with a custom Bean Validation constraint instead of `@Size`, and stores that same cleaned value.
+10. **In the database,** the column is `text` with a `CHECK` that holds the invariant the service already enforces: no empty string, and at most the safety cap in code points (`CONSTRAINT profile_bio_length_check CHECK (char_length(bio) BETWEEN 1 AND 1500)`; PostgreSQL's `char_length` counts code points in UTF-8, and a `NULL` passes). The constraint is named `<table>_<column>_length_check`. On a new column it goes in the `ADD COLUMN` statement; on a column that already holds data it is added `NOT VALID`, then checked with `VALIDATE CONSTRAINT` in a later migration, so the full-table scan doesn't block writes. PostgreSQL can't count grapheme clusters, so the real limit stays in the service.
 
 Both sides test the same cases:
 
@@ -77,7 +77,7 @@ Both sides test the same cases:
 - A user can't paste text with bidi controls or control characters; they get an error to fix, not a silent change. A display name can still look empty (only zero-width characters) or imitate another user's; the username next to it is what identifies a user.
 - The bio is trimmed too, so a bio of spaces and blank lines counts as empty (PIXO-108 AC6).
 - Each service that accepts user text carries the same small helper (multi-repo, [ADR-0003](0003-microservices-and-multi-repo.md)); the shared test cases keep the copies honest.
-- Changing a limit changes the contract, the service, the app and a migration for the `CHECK`.
+- Changing a limit changes the contract, the service, the app and a migration for the `CHECK`. Raising a cap is a `DROP` and an `ADD` of the named constraint in one migration; lowering it needs a data check first, through the same `NOT VALID` route.
 - **Follow-up:** PIXO-115 (contract) adds `TOO_LONG` and `INVALID_CHARACTERS` to the field errors and the caps (`displayName` 500, `bio` 1500); PIXO-116 and PIXO-117 implement the steps and test the cases above. The story gives no UI message for `INVALID_CHARACTERS`; the Product Owner provides it.
 
 ## Alternatives considered
