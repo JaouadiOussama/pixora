@@ -67,7 +67,7 @@ Rules:
 - **MapStruct** maps entities to DTOs and back (generated at compile time, no reflection). No mapping logic in controllers.
 - **Null safety:** every package has `package-info.java` with `@NullMarked`; a value that can be null is annotated `@Nullable` ([JSpecify](https://jspecify.dev/)). NullAway checks this at compile time.
 - **Constructor injection only**, with `final` fields. No field injection (`@Autowired` on fields).
-- **Request validation** with Bean Validation annotations on request records and `@Valid` in controllers.
+- **Request validation** with Bean Validation annotations on request records and `@Valid` in controllers. Text users type uses the service's own constraint, not `@Size` (section 4.3).
 - **Configuration comes from environment variables** through `@ConfigurationProperties` records. Spring Boot's own properties use the variable names Spring binds with no mapping (`SPRING_DATASOURCE_URL`...). No environment-specific values in the code or the image ([deployment.md](deployment.md#2-image-workflow-from-stage-2)).
 - **Database schema changes go through versioned Flyway migrations**: plain SQL, `V<NNN>__<what_it_does>.sql`, never edited once applied; Hibernate only validates (`ddl-auto=validate`). See [ADR-0019](decisions/0019-flyway-database-migrations.md).
 - **Synchronous calls to another service** always go through Resilience4j and forward the user's JWT ([architecture.md](architecture.md#3-cross-cutting-rules)).
@@ -115,6 +115,11 @@ Rules for every HTTP API. [Spectral](https://github.com/stoplightio/spectral) ch
 - **Absent values are omitted**, not sent as `null`. Empty lists are sent as `[]`.
 - **Enums** are UPPER_SNAKE_CASE strings. Clients must accept values they don't know yet.
 - **Partial updates** use `PATCH` with JSON Merge Patch (RFC 7396, `application/merge-patch+json`). `PUT` replaces a whole resource or sets a relationship.
+- **Text users type** (names, bios, captions, comments) is cleaned and checked the same way in the app and the service ([ADR-0029](decisions/0029-user-entered-text-is-counted-in-grapheme-clusters.md)):
+  - Multi-line fields store a line break as one `\n`; single-line fields allow none. Leading and trailing Unicode `White_Space` is trimmed; a field empty after trimming is removed, like `null`.
+  - Control characters (other than `\n`), U+2028, U+2029, bidi embeddings, overrides and isolates (U+202A–U+202E, U+2066–U+2069) and unpaired surrogates get `INVALID_CHARACTERS`. Nothing is stripped or normalized.
+  - **A limit counts grapheme clusters**, what a person sees as one character (an emoji is one): `BreakIterator.getCharacterInstance()` in Java, never `@Size` or `String.length()`. Over the limit, or over a safety cap of 10 × the limit in code points, is `TOO_LONG`.
+  - The contract's `maxLength` is that cap; the field's `description` states the real limit.
 
 ### 4.4 Status codes
 
@@ -205,5 +210,6 @@ src/app/
 - `input()`, `output()` and `model()` instead of the decorators; `inject()` instead of constructor parameters.
 - Functional route guards, resolvers and HTTP interceptors.
 - Every feature route is **lazy-loaded**.
+- Text limits count grapheme clusters with `Intl.Segmenter` (`granularity: 'grapheme'`), on the text as it will be sent, never `value.length` ([ADR-0029](decisions/0029-user-entered-text-is-counted-in-grapheme-clusters.md)).
 - No `any`; the generated API types are used end to end.
 - The app holds **no tokens**: it calls the gateway with the session cookie, and Angular's built-in XSRF support sends the CSRF header ([authentication.md](authentication.md)).
