@@ -77,12 +77,12 @@ export function verdictsOn(sha, reviews) {
 }
 
 /**
- * @param input.pr       { state, draft, title, author, baseRef, defaultBranch, headSha, mergeable }
+ * @param input.pr       { state, draft, title, author, baseRef, defaultBranch, headSha, mergeable } (mergeable: true, false or null while GitHub computes it)
  * @param input.files    changed paths
  * @param input.lines    changed lines, counted like the pr-size CI check
  * @param input.reviews  [{ role, verdict, sha, at }] from pixora-review markers
  * @param input.checks   { state: "success" | "pending" | "failure" | "none", failing: [names] } on the head commit
- * @param input.local    { ran, passed, command } the local run of the repo's checks (when there are no CI checks)
+ * @param input.local    { ran, passed, command, conflict } the local run, on the PR merged into the default branch, of the repo's checks (when there are no CI checks)
  * @param input.mainRed  the latest CI result on the default branch is a failure
  * @returns { ok, reasons: [string], roles: Map }
  */
@@ -106,6 +106,11 @@ export function evaluate({
   if (pr.mergeable === false)
     reasons.push(
       "The PR has merge conflicts: merge origin/main into the branch and resolve them.",
+    );
+  // null: GitHub is still computing it. An unknown fact refuses, it never passes.
+  else if (pr.mergeable !== true)
+    reasons.push(
+      "GitHub hasn't finished checking for conflicts: run again in a minute.",
     );
   if (!(dependabot ? DEPENDABOT_TITLE : TITLE).test(pr.title)) {
     reasons.push(
@@ -140,7 +145,11 @@ export function evaluate({
   else if (checks.state === "pending")
     reasons.push("CI is still running on the head commit: wait for it.");
   else if (checks.state === "none") {
-    if (!local?.ran)
+    if (local?.conflict)
+      reasons.push(
+        `The PR conflicts with ${pr.defaultBranch} when merged locally: merge origin/${pr.defaultBranch} into the branch and resolve the conflicts.`,
+      );
+    else if (!local?.ran)
       reasons.push(
         "No CI ran on the head commit and the repository's checks weren't run locally.",
       );

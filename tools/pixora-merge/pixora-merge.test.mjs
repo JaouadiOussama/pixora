@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -16,6 +22,8 @@ import {
   countLines,
   parseArgs,
   report,
+  runLocalChecks,
+  settlePr,
   uncountedPaths,
   UsageError,
   withoutDependabotJobs,
@@ -547,4 +555,151 @@ test("the report lists the required approvals and the reasons", () => {
   assert.match(body, /Merge gate: refused/);
   assert.match(body, /\| code-reviewer \| every PR \|/);
   assert.match(body, /Missing approval from code-reviewer/);
+});
+
+test("a PR whose mergeability GitHub hasn't computed yet is refused", () => {
+  const unknown = evaluate(facts({ pr: { ...basePr, mergeable: null } }));
+  assert.ok(!unknown.ok);
+  assert.match(
+    unknown.reasons.join(),
+    /hasn't finished checking for conflicts/,
+  );
+  const conflicting = evaluate(facts({ pr: { ...basePr, mergeable: false } }));
+  assert.match(conflicting.reasons.join(), /has merge conflicts/);
+  assert.doesNotMatch(conflicting.reasons.join(), /hasn't finished/);
+});
+
+test("a local merge that conflicts is refused with its own reason", () => {
+  const d = evaluate(
+    facts({
+      checks: { state: "none", failing: [] },
+      local: { ran: false, conflict: true },
+    }),
+  );
+  assert.match(d.reasons.join(), /conflicts with main when merged locally/);
+  assert.doesNotMatch(d.reasons.join(), /weren't run locally/);
+});
+
+/** A fetchPr stub that returns the given mergeable values in order and counts its calls. */
+const stubbedFetch = (...values) => {
+  const calls = { fetches: 0, pauses: [] };
+  const fetchPr = () => ({
+    mergeable: values[Math.min(calls.fetches++, values.length - 1)],
+  });
+  return { calls, fetchPr, sleep: (ms) => calls.pauses.push(ms) };
+};
+const settings = { attempts: 5, delayMs: 2000 };
+
+test("settlePr fetches the PR again while mergeable is null", () => {
+  const { calls, fetchPr, sleep } = stubbedFetch(null, null, true);
+  assert.equal(settlePr(fetchPr, sleep, settings).mergeable, true);
+  assert.equal(calls.fetches, 3);
+  assert.deepEqual(calls.pauses, [2000, 2000]);
+});
+
+test("settlePr gives up after its attempts and returns null, without a last pause", () => {
+  const { calls, fetchPr, sleep } = stubbedFetch(null);
+  assert.equal(settlePr(fetchPr, sleep, settings).mergeable, null);
+  assert.equal(calls.fetches, 5);
+  assert.equal(calls.pauses.length, 4);
+});
+
+test("settlePr doesn't retry when mergeable is known", () => {
+  for (const known of [true, false]) {
+    const { calls, fetchPr, sleep } = stubbedFetch(known);
+    assert.equal(settlePr(fetchPr, sleep, settings).mergeable, known);
+    assert.equal(calls.fetches, 1);
+    assert.deepEqual(calls.pauses, []);
+  }
+});
+
+/** A repo with `main` and `feature` (branched from main), then `main` moves on. Returns paths and shas. */
+function repoWithMovedMain() {
+  const dir = mkdtempSync(join(tmpdir(), "pixora-merge-test-"));
+  const git = (...args) =>
+    execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+  const commit = (file, content, message) => {
+    writeFileSync(join(dir, file), content);
+    git("add", file);
+    git(
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.com",
+      "commit",
+      "--quiet",
+      "-m",
+      message,
+    );
+  };
+  git("init", "--quiet", "--initial-branch=main");
+  commit("base.txt", "base\n", "base");
+  git("switch", "--quiet", "-c", "feature");
+  commit("feature.txt", "feature\n", "feature");
+  const head = git("rev-parse", "HEAD");
+  git("switch", "--quiet", "main");
+  commit("main.txt", "main\n", "main moves on");
+  git("update-ref", "refs/remotes/origin/main", "main");
+  return {
+    dir,
+    git,
+    head,
+    commit,
+    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+// The command passes only when the files of both main and the PR are in the worktree.
+const bothPresent = () => [
+  "bash",
+  ["-c", "test -f main.txt && test -f feature.txt && test -f base.txt"],
+];
+
+test("the local checks run on the PR merged into main and leave nothing behind", () => {
+  const repo = repoWithMovedMain();
+  try {
+    const before = repo.git("rev-parse", "main", "origin/main", "feature");
+    const result = runLocalChecks(
+      repo.dir,
+      repo.head,
+      "origin/main",
+      () => {},
+      {
+        command: bothPresent,
+        stdio: "ignore",
+      },
+    );
+    assert.equal(result.ran, true);
+    assert.equal(result.passed, true);
+    assert.equal(
+      repo.git("rev-parse", "main", "origin/main", "feature"),
+      before,
+    );
+    assert.equal(repo.git("worktree", "list").split("\n").length, 1);
+    assert.equal(repo.git("status", "--porcelain"), "");
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("a local merge that conflicts is reported, not thrown", () => {
+  const repo = repoWithMovedMain();
+  try {
+    repo.git("switch", "--quiet", "feature");
+    repo.commit("clash.txt", "from the PR\n", "pr clash");
+    const head = repo.git("rev-parse", "HEAD");
+    repo.git("switch", "--quiet", "main");
+    repo.commit("clash.txt", "from main\n", "main clash");
+    repo.git("update-ref", "refs/remotes/origin/main", "main");
+    const result = runLocalChecks(repo.dir, head, "origin/main", () => {}, {
+      command: bothPresent,
+      stdio: "ignore",
+    });
+    assert.equal(result.ran, false);
+    assert.equal(result.conflict, true);
+    assert.equal(repo.git("worktree", "list").split("\n").length, 1);
+    assert.ok(!existsSync(join(repo.dir, ".git", "MERGE_HEAD")));
+  } finally {
+    repo.cleanup();
+  }
 });
