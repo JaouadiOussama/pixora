@@ -7,6 +7,7 @@ import {
   type Credentials,
   type TestUser,
 } from "./users";
+import { resetLinkIn, waitForEmailTo } from "./mailpit";
 
 interface Fixtures {
   /** A registered user made for this test and removed after it. */
@@ -108,4 +109,45 @@ export async function logOut(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL("/welcome");
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+}
+
+/** Opens Pixora signed out and follows "Log in", then "Forgot password?" to the request form. */
+export async function openForgotPasswordForm(page: Page): Promise<void> {
+  await openLoginPage(page);
+  await page.getByRole("link", { name: "Forgot password?" }).click();
+  await expect(page.getByLabel("Username or email")).toBeVisible();
+}
+
+/** Asks for a reset link for a username or an email address and waits for the confirmation. */
+export async function requestReset(page: Page, login: string): Promise<void> {
+  await page.getByLabel("Username or email").fill(login);
+  await page.getByRole("button", { name: "Submit" }).click();
+  await expect(page.getByText(resetConfirmation)).toBeVisible();
+}
+
+export const resetConfirmation =
+  "If an account matches, we have sent you an email with a link to reset your password.";
+
+/** Fills in the new-password page and submits it. */
+export async function submitNewPassword(
+  page: Page,
+  password: string,
+  confirmation = password,
+): Promise<void> {
+  await page.getByLabel("New Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm password").fill(confirmation);
+  await page.getByRole("button", { name: "Submit" }).click();
+}
+
+/** Asks for a reset link as a user and opens it in the same browser. Returns the link. */
+export async function openResetLink(
+  page: Page,
+  user: TestUser,
+): Promise<string> {
+  await openForgotPasswordForm(page);
+  await requestReset(page, user.username);
+  const link = resetLinkIn(await waitForEmailTo(user.email));
+  await page.goto(link);
+  await expect(page.getByLabel("New Password", { exact: true })).toBeVisible();
+  return link;
 }

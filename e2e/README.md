@@ -1,6 +1,6 @@
 # End-to-end tests
 
-[Playwright](https://playwright.dev) tests of the critical Pixora journeys, run in a real browser against the dev Compose stack ([engineering-guidelines.md](../docs/engineering-guidelines.md#4-testing)). So far: the login, sign-up and logout journeys, one test per acceptance criterion of each story.
+[Playwright](https://playwright.dev) tests of the critical Pixora journeys, run in a real browser against the dev Compose stack ([engineering-guidelines.md](../docs/engineering-guidelines.md#4-testing)). So far: the login, sign-up, logout and forgot-password journeys, one test per acceptance criterion of each story.
 
 ## Run them
 
@@ -11,7 +11,7 @@ cd compose && docker compose up -d --wait && cd ../e2e
 npm ci
 npx playwright install chromium
 set -a && . ../compose/.env && set +a   # the tests read KEYCLOAK_ADMIN_PASSWORD
-npm test                                # the `journeys` project
+npm test                                # the `journeys` project, then `reset-limits`
 ```
 
 The `idle` project checks the 30-minute rule. That limit is a gateway setting, so restart the gateway with a short one first:
@@ -23,7 +23,9 @@ npm run test:idle
 
 The gateway always asks Keycloak for the password again (`prompt=login`), whatever Keycloak's own SSO session says. So the gateway's limit is the one that decides, and the only one the test shortens.
 
-Settings come from the environment: `KEYCLOAK_ADMIN_PASSWORD` (required: the admin account that creates the users), `KEYCLOAK_ADMIN_USER` (`admin`), `PIXORA_URL` (`http://localhost:8081`), `KEYCLOAK_URL` (`http://keycloak.localhost:8180`) and, for `idle`, `SESSION_IDLE_TIMEOUT_SECONDS` (`10`, the gateway's value).
+The forgot-password journey reads the reset emails from Mailpit (`MAILPIT_URL`, `http://localhost:8025`). The `reset-limits` project runs after the journeys, one test at a time: it shortens the reset-link and access-token lifespans through Keycloak's admin API for its own run (the compose variables only apply when the realm is imported) and puts them back afterwards. If a run is killed in the middle, the realm keeps the short values: restart with `docker compose down -v` or set them back in Keycloak's admin console (`1800` seconds and `5 minutes`).
+
+Settings come from the environment: `KEYCLOAK_ADMIN_PASSWORD` (required: the admin account that creates the users), `KEYCLOAK_ADMIN_USER` (`admin`), `PIXORA_URL` (`http://localhost:8081`), `MAILPIT_URL` (`http://localhost:8025`), `KEYCLOAK_URL` (`http://keycloak.localhost:8180`) and, for `idle`, `SESSION_IDLE_TIMEOUT_SECONDS` (`10`, the gateway's value).
 
 ## How the tests are written
 
