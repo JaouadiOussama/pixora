@@ -61,7 +61,7 @@ The request form is Keycloak's own `login-reset-password.ftl`; only its texts ch
 
 Keycloak shows `accountUpdatedTitle` and `accountUpdatedMessage` after **any** required action that has no redirect, not only a password reset. They say "Password changed" because the reset is the only such action in Pixora today (`verifyEmail` is off, nobody sends execute-actions emails). Whoever turns on another required action must change these texts.
 
-When the Keycloak image changes, compare `login-update-password.ftl` and `error.ftl` with the new `theme/keycloak.v2/login/login-update-password.ftl` and `theme/base/login/error.ftl`, and check that the message keys above still exist.
+When the Keycloak image changes, compare `login-update-password.ftl` and `error.ftl` with the new `theme/keycloak.v2/login/login-update-password.ftl` and `theme/base/login/error.ftl`, and check that the message keys above still exist. Check also that `login-update-password.ftl` still sends `logout-sessions=on`: without it a reset leaves an attacker's session alive ([threat model](../../docs/security/login-and-sign-up.md#5-open-risks), R10). `compose/smoke.sh` checks it, but CI doesn't run the smoke test; the forgot-password end-to-end journey (PIXO-41) adds the CI guard.
 
 ## Change the theme
 
