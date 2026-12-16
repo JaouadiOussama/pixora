@@ -107,8 +107,9 @@ export function evaluate({
     reasons.push(
       "The PR has merge conflicts: merge origin/main into the branch and resolve them.",
     );
-  // null: GitHub is still computing it. An unknown fact refuses, it never passes.
-  else if (pr.mergeable !== true)
+  // null: GitHub is still computing it (a closed PR keeps null for good, and is refused above).
+  // An unknown fact refuses, it never passes.
+  else if (pr.mergeable !== true && pr.state === "open")
     reasons.push(
       "GitHub hasn't finished checking for conflicts: run again in a minute.",
     );

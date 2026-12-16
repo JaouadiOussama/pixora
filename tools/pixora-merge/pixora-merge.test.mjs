@@ -569,6 +569,14 @@ test("a PR whose mergeability GitHub hasn't computed yet is refused", () => {
   assert.doesNotMatch(conflicting.reasons.join(), /hasn't finished/);
 });
 
+test("a closed PR is refused as closed, without asking to run again", () => {
+  const d = evaluate(
+    facts({ pr: { ...basePr, state: "closed", mergeable: null } }),
+  );
+  assert.match(d.reasons.join(), /The PR is closed/);
+  assert.doesNotMatch(d.reasons.join(), /hasn't finished/);
+});
+
 test("a local merge that conflicts is refused with its own reason", () => {
   const d = evaluate(
     facts({
@@ -581,9 +589,11 @@ test("a local merge that conflicts is refused with its own reason", () => {
 });
 
 /** A fetchPr stub that returns the given mergeable values in order and counts its calls. */
-const stubbedFetch = (...values) => {
+const stubbedFetch = (...values) => stubbedPr("open", ...values);
+const stubbedPr = (state, ...values) => {
   const calls = { fetches: 0, pauses: [] };
   const fetchPr = () => ({
+    state,
     mergeable: values[Math.min(calls.fetches++, values.length - 1)],
   });
   return { calls, fetchPr, sleep: (ms) => calls.pauses.push(ms) };
@@ -604,6 +614,15 @@ test("settlePr gives up after its attempts and returns null, without a last paus
   assert.equal(calls.pauses.length, 4);
 });
 
+test("settlePr doesn't wait for a closed PR, whose mergeable stays null", () => {
+  for (const state of ["closed", "merged"]) {
+    const { calls, fetchPr, sleep } = stubbedPr(state, null);
+    assert.equal(settlePr(fetchPr, sleep, settings).mergeable, null);
+    assert.equal(calls.fetches, 1);
+    assert.deepEqual(calls.pauses, []);
+  }
+});
+
 test("settlePr doesn't retry when mergeable is known", () => {
   for (const known of [true, false]) {
     const { calls, fetchPr, sleep } = stubbedFetch(known);
@@ -612,6 +631,30 @@ test("settlePr doesn't retry when mergeable is known", () => {
     assert.deepEqual(calls.pauses, []);
   }
 });
+
+/** Runs `fn` like on a fresh runner: no global or system git config, no identity in the environment. */
+function withoutGitIdentity(fn) {
+  const names = [
+    "GIT_CONFIG_GLOBAL",
+    "GIT_CONFIG_NOSYSTEM",
+    "GIT_AUTHOR_NAME",
+    "GIT_AUTHOR_EMAIL",
+    "GIT_COMMITTER_NAME",
+    "GIT_COMMITTER_EMAIL",
+    "EMAIL",
+  ];
+  const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
+  process.env.GIT_CONFIG_GLOBAL = "/dev/null";
+  process.env.GIT_CONFIG_NOSYSTEM = "1";
+  for (const n of names.slice(2)) delete process.env[n];
+  try {
+    return fn();
+  } finally {
+    for (const n of names)
+      if (saved[n] === undefined) delete process.env[n];
+      else process.env[n] = saved[n];
+  }
+}
 
 /** A repo with `main` and `feature` (branched from main), then `main` moves on. Returns paths and shas. */
 function repoWithMovedMain() {
@@ -659,15 +702,11 @@ test("the local checks run on the PR merged into main and leave nothing behind",
   const repo = repoWithMovedMain();
   try {
     const before = repo.git("rev-parse", "main", "origin/main", "feature");
-    const result = runLocalChecks(
-      repo.dir,
-      repo.head,
-      "origin/main",
-      () => {},
-      {
+    const result = withoutGitIdentity(() =>
+      runLocalChecks(repo.dir, repo.head, "origin/main", () => {}, {
         command: bothPresent,
         stdio: "ignore",
-      },
+      }),
     );
     assert.equal(result.ran, true);
     assert.equal(result.passed, true);
@@ -682,6 +721,23 @@ test("the local checks run on the PR merged into main and leave nothing behind",
   }
 });
 
+test("a local merge that fails for another reason than a conflict is an error", () => {
+  const repo = repoWithMovedMain();
+  try {
+    assert.throws(() =>
+      withoutGitIdentity(() =>
+        runLocalChecks(repo.dir, "f".repeat(40), "origin/main", () => {}, {
+          command: bothPresent,
+          stdio: "ignore",
+        }),
+      ),
+    );
+    assert.equal(repo.git("worktree", "list").split("\n").length, 1);
+  } finally {
+    repo.cleanup();
+  }
+});
+
 test("a local merge that conflicts is reported, not thrown", () => {
   const repo = repoWithMovedMain();
   try {
@@ -691,14 +747,17 @@ test("a local merge that conflicts is reported, not thrown", () => {
     repo.git("switch", "--quiet", "main");
     repo.commit("clash.txt", "from main\n", "main clash");
     repo.git("update-ref", "refs/remotes/origin/main", "main");
-    const result = runLocalChecks(repo.dir, head, "origin/main", () => {}, {
-      command: bothPresent,
-      stdio: "ignore",
-    });
+    const result = withoutGitIdentity(() =>
+      runLocalChecks(repo.dir, head, "origin/main", () => {}, {
+        command: bothPresent,
+        stdio: "ignore",
+      }),
+    );
     assert.equal(result.ran, false);
     assert.equal(result.conflict, true);
     assert.equal(repo.git("worktree", "list").split("\n").length, 1);
-    assert.ok(!existsSync(join(repo.dir, ".git", "MERGE_HEAD")));
+    // A linked worktree keeps its merge state under .git/worktrees/<name>/, which is gone with it.
+    assert.ok(!existsSync(join(repo.dir, ".git", "worktrees")));
   } finally {
     repo.cleanup();
   }

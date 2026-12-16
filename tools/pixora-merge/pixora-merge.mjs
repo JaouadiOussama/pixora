@@ -232,6 +232,7 @@ function headCi(repoPath, sha, { ignoreDependabotJobs = false } = {}) {
 /**
  * Reads the PR until GitHub has computed `mergeable` (it is null for a moment after `main` moves),
  * at most `attempts` times with `delayMs` between them. Returns the last read, null or not.
+ * A closed or merged PR keeps `mergeable: null` for good, so only an open one is read again.
  */
 export function settlePr(
   fetchPr,
@@ -239,7 +240,11 @@ export function settlePr(
   { attempts = 5, delayMs = 2000 } = {},
 ) {
   let raw = fetchPr();
-  for (let i = 1; i < attempts && raw.mergeable === null; i++) {
+  for (
+    let i = 1;
+    i < attempts && raw.state === "open" && raw.mergeable === null;
+    i++
+  ) {
     sleep(delayMs);
     raw = fetchPr();
   }
@@ -266,8 +271,21 @@ export function runLocalChecks(
   try {
     git(dir, "worktree", "add", "--detach", worktree, base);
     try {
-      git(worktree, "merge", "--no-commit", "--no-ff", sha);
-    } catch {
+      // Its own identity: the merge isn't committed, but git still wants one on a fresh runner.
+      git(
+        worktree,
+        "-c",
+        "user.name=pixora-merge",
+        "-c",
+        "user.email=pixora-merge@localhost",
+        "merge",
+        "--no-commit",
+        "--no-ff",
+        sha,
+      );
+    } catch (error) {
+      // Only unmerged paths make it a conflict; any other failure is an error (exit 1).
+      if (!git(worktree, "diff", "--name-only", "--diff-filter=U")) throw error;
       return {
         ran: false,
         passed: false,
