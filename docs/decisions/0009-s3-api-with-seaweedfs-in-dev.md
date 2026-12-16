@@ -1,6 +1,6 @@
 # 0009. S3 API for photo storage, SeaweedFS in dev
 
-- Status: Accepted
+- Status: Accepted; bucket writers and the spike amended by [0030](0030-profile-photos.md)
 - Date: 2026-10-30
 
 ## Context

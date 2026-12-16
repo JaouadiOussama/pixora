@@ -39,7 +39,7 @@ flowchart LR
     KF --> FS & SS & ES
     FS --- RD
     ES --- RD
-    PS --- OBJ
+    US & PS --- OBJ
     Browser -. "presigned PUT" .-> OBJ
     GW -- "/media/**" --> OBJ
     SS --- EL
@@ -47,16 +47,16 @@ flowchart LR
 
 ## 2. Components
 
-| Component              | Responsibility                                                                                                                                                                                                  | Owns                                                                |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| **pixora-gateway**     | The only public entry point. Acts as the BFF: OIDC login with Keycloak, server-side sessions, CSRF protection, `TokenRelay` to services. Routes `/api/**` to services and `/` to the Angular app (same origin). | Sessions (Redis)                                                    |
-| **Keycloak**           | Identity provider: sign-up, login, logout, forgot password, password storage, the Pixora login theme. Realm config is kept as code in this repo.                                                                | Users' credentials (its own database)                               |
-| **user-service**       | Profiles (created on the first authenticated request) and the follow graph.                                                                                                                                     | `pixora_user` database                                              |
-| **post-service**       | Photo posts (1–10 photos, caption, hashtags), presigned upload URLs, photo checks, metadata removal and resizing. See [media.md](media.md).                                                                     | `pixora_post` database, object storage (`uploads`, `media` buckets) |
-| **feed-service**       | Builds and serves home feeds. Fan-out on write into Redis first; a pull path for very popular accounts comes later.                                                                                             | Feed timelines (Redis)                                              |
-| **engagement-service** | Likes and comments, and their counters.                                                                                                                                                                         | `pixora_engagement` database, counters (Redis)                      |
-| **search-service**     | Username autocomplete and hashtag search. A read model built from events, with no database of its own. See [search.md](search.md).                                                                              | Elasticsearch indexes                                               |
-| **pixora-web**         | Angular SPA. Holds **no tokens**. Calls the gateway with the session cookie.                                                                                                                                    | —                                                                   |
+| Component              | Responsibility                                                                                                                                                                                                  | Owns                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| **pixora-gateway**     | The only public entry point. Acts as the BFF: OIDC login with Keycloak, server-side sessions, CSRF protection, `TokenRelay` to services. Routes `/api/**` to services and `/` to the Angular app (same origin). | Sessions (Redis)                                          |
+| **Keycloak**           | Identity provider: sign-up, login, logout, forgot password, password storage, the Pixora login theme. Realm config is kept as code in this repo.                                                                | Users' credentials (its own database)                     |
+| **user-service**       | Profiles (created on the first authenticated request), profile photos (presigned uploads, checks, crop, metadata removal; see [media.md](media.md)) and the follow graph.                                       | `pixora_user` database, object storage (`profiles/` keys) |
+| **post-service**       | Photo posts (1–10 photos, caption, hashtags), presigned upload URLs, photo checks, metadata removal and resizing. See [media.md](media.md).                                                                     | `pixora_post` database, object storage (`posts/` keys)    |
+| **feed-service**       | Builds and serves home feeds. Fan-out on write into Redis first; a pull path for very popular accounts comes later.                                                                                             | Feed timelines (Redis)                                    |
+| **engagement-service** | Likes and comments, and their counters.                                                                                                                                                                         | `pixora_engagement` database, counters (Redis)            |
+| **search-service**     | Username autocomplete and hashtag search. A read model built from events, with no database of its own. See [search.md](search.md).                                                                              | Elasticsearch indexes                                     |
+| **pixora-web**         | Angular SPA. Holds **no tokens**. Calls the gateway with the session cookie.                                                                                                                                    | —                                                         |
 
 The service boundaries above are the starting point; the exact list of endpoints and events is set in `contracts/`.
 
@@ -90,7 +90,7 @@ Keycloak, with the gateway acting as a **BFF**. Tokens never reach the browser. 
 
 ## 6. Storage and search
 
-- **Photos:** the code talks only to the **S3 API** (AWS SDK v2). SeaweedFS runs in dev, Garage is the fallback, and the production store is chosen in D8. Uploads go straight from the browser to storage with presigned URLs. Workflow: [media.md](media.md). Decision: [ADR-0009](decisions/0009-s3-api-with-seaweedfs-in-dev.md).
+- **Photos:** the code talks only to the **S3 API** (AWS SDK v2). SeaweedFS runs in dev, Garage is the fallback, and the production store is chosen in D8. Uploads go straight from the browser to storage with presigned URLs. Two buckets, `uploads` and `media`, shared by post-service and user-service, each writing only its own key prefix; the gateway serves `media` at `/media/**`. Workflow: [media.md](media.md). Decisions: [ADR-0009](decisions/0009-s3-api-with-seaweedfs-in-dev.md), [ADR-0030](decisions/0030-profile-photos.md).
 - **Search:** **Elasticsearch**, fed by events, rebuildable through alias swaps. Workflow: [search.md](search.md). Decision: [ADR-0010](decisions/0010-elasticsearch-for-search.md).
 
 ## 7. Technology versions

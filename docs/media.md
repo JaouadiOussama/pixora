@@ -1,17 +1,28 @@
 # Photo upload and serving workflow
 
-Decision: [ADR-0009: S3 API for photo storage, SeaweedFS in dev](decisions/0009-s3-api-with-seaweedfs-in-dev.md).
+Decisions: [ADR-0009: S3 API for photo storage, SeaweedFS in dev](decisions/0009-s3-api-with-seaweedfs-in-dev.md) and [ADR-0030: profile photos](decisions/0030-profile-photos.md).
 
 ## 1. The idea
 
-Photos never pass through the gateway on the way in. post-service hands the browser **presigned PUT URLs**: short-lived links that allow uploading exactly one file to one place. The browser uploads straight to object storage. When the post is created, post-service checks each photo, removes its metadata, makes a smaller copy for the feed, and moves it to the `media` bucket.
+Photos never pass through the gateway on the way in. The service that owns the photo hands the browser **presigned PUT URLs**: short-lived links that allow uploading exactly one file to one place. The browser uploads straight to object storage. Then the service checks each photo, removes its metadata, makes the sizes it needs, and writes them to the `media` bucket.
+
+Two services store photos: **post-service** (post photos, section 3) and **user-service** (profile photos, section 5). They follow the same rules (section 4) and use the same libraries, without sharing code.
 
 ## 2. Buckets
 
-| Bucket    | Content                                                            | Access                                                                                     |
-| --------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `uploads` | Raw files just uploaded by the browser, keyed `uploads/<uploadId>` | Private. Written only through presigned PUT URLs. CORS allows the app's origin, `PUT` only |
-| `media`   | Processed photos, keyed `media/<postId>/<index>-<size>.jpg`        | Read through the gateway only (`/media/**`). Written only by post-service                  |
+| Bucket    | Content                                              | Access                                                                                     |
+| --------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `uploads` | Raw files just uploaded by the browser               | Private. Written only through presigned PUT URLs. CORS allows the app's origin, `PUT` only |
+| `media`   | Processed photos, as JPEG, never changed once stored | Read through the gateway only (`/media/**`)                                                |
+
+Each service writes only its own key prefix:
+
+| Owner        | `uploads` key        | `media` key                         | Sizes (px)           |
+| ------------ | -------------------- | ----------------------------------- | -------------------- |
+| post-service | `posts/<uploadId>`   | `posts/<postId>/<index>-<size>.jpg` | 1080 wide, 320 wide  |
+| user-service | `profiles/<photoId>` | `profiles/<photoId>/<size>.jpg`     | 400 × 400, 128 × 128 |
+
+Ids are lowercase UUIDv7s and `<index>` is 0 to 9. A new photo always gets a new id, so a key is never reused.
 
 ## 3. Upload and create a post
 
@@ -51,22 +62,72 @@ sequenceDiagram
     P-->>W: 201 Created (the post)
 ```
 
+- 1 to 10 photos per post, each processed on its own virtual thread.
+- Two sizes per photo: the feed size (1080 px wide) and the thumbnail (320 px wide). If processing gets too slow, it moves to an asynchronous step (post status `PROCESSING`) through a new ADR.
+
 ## 4. Rules
 
-- **Accepted input:** JPEG, PNG and WebP, up to **10 MB** per photo, 1 to 10 photos per post. The check decodes the file; the extension and the declared type are not trusted.
-- **Metadata removal:** photos are re-encoded, which drops EXIF, including **GPS location**. The EXIF orientation is applied first, so photos don't end up rotated.
-- **Sizes produced:** a feed size (1080 px wide) and a thumbnail (320 px wide), as JPEG. The original upload is not kept.
-- **Presigned URLs:** 5 minutes, one per file, with content type and length signed, so the browser can't upload something else or something bigger.
-- **Ownership:** an `uploadId` can be used only by the user who requested it, and only once.
-- **Processing runs in the create-post request**, on virtual threads, one photo per thread. If it gets too slow, it moves to an asynchronous step (post status `PROCESSING`) through a new ADR.
+These hold for every photo, post or profile.
 
-## 5. Cleanup
+- **Accepted input:** JPEG, PNG and WebP, up to **10 MB** (10 × 1024 × 1024 bytes) per photo, at most 100 megapixels.
+- **The check is on the content.** The format comes from the file's first bytes (`FF D8 FF` JPEG, the PNG signature, `RIFF....WEBP` WebP); the extension and the declared type are not trusted. Any other format is refused, even one Java can read (GIF, TIFF, BMP). The size in pixels is read from the header and checked before decoding, so a small file can't expand into a huge image.
+- **Libraries:** the JDK's Image I/O, [TwelveMonkeys ImageIO](https://github.com/haraldk/TwelveMonkeys) (`imageio-jpeg`, `imageio-webp`) for WebP and unusual JPEGs (CMYK, broken colour profiles), and [metadata-extractor](https://github.com/drewnoakes/metadata-extractor) for the EXIF orientation. Animated files keep their first frame.
+- **Metadata removal:** the EXIF orientation is applied first, so photos don't end up rotated. Then photos are converted to sRGB and re-encoded as JPEG (quality 0.85) with no metadata at all: no EXIF (including **GPS location**), XMP or colour profile. Transparency is flattened onto white.
+- **The original upload is not kept.**
+- **Presigned URLs:** 5 minutes, one per file, with content type and length signed, so the browser can't upload something else or something bigger. The service still checks the stored size before reading the file.
+- **Ownership:** an upload can be used only by the user who requested it, and only once.
+- **Processing runs in the request** that uses the upload, on virtual threads. If it gets too slow, it moves to an asynchronous step through a new ADR.
 
-- A scheduled job in post-service deletes `PENDING` uploads older than 24 hours, and their files.
-- If the database commit fails after the media files were written, those files have no post. The same job deletes `media/<postId>/` folders that have no post row.
-- Lifecycle rules are not used: S3-compatible stores don't all support them the same way.
+## 5. Set, replace and remove a profile photo
 
-## 6. Serving photos
+The browser shows the chosen file in a square frame. On save, it sends the square the user picked, in **pixels of the upright image** (after EXIF orientation, which browsers apply by default). The server crops; the browser never re-encodes the file.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant W as pixora-web
+    participant G as Gateway (BFF)
+    participant US as user-service
+    participant DB as user database
+    participant S3 as Object storage
+
+    U->>W: Choose a photo
+    W->>G: POST /api/v1/me/photo/uploads (content type, size)
+    G->>US: Same, with Bearer JWT
+    US->>US: Check type and size
+    US->>DB: Insert profile_photo (PENDING)
+    US-->>W: uploadId and presigned URL (5 minutes, type and length signed)
+    W->>S3: PUT the file to its presigned URL (direct, CORS)
+    S3-->>W: 200
+    U->>W: Move and zoom in the frame, save
+    W->>G: PUT /api/v1/me/photo (uploadId, crop x, y, size)
+    G->>US: Same, with Bearer JWT
+    US->>DB: Check the upload is this user's and PENDING
+    US->>S3: HEAD, then GET the raw file
+    US->>US: Check the format from the bytes and the pixel count
+    US->>US: Read the orientation, decode only the square, turn it upright
+    US->>US: Make 400 and 128 px JPEGs without metadata
+    US->>S3: PUT profiles/<photoId>/400.jpg and 128.jpg to media
+    US->>DB: BEGIN, photo CURRENT, previous photo RETIRED, profile points at it, version + 1, COMMIT
+    US-->>W: 200 (the profile, with a new ETag)
+    US->>S3: Delete the raw file and the previous photo's files (best effort)
+```
+
+- **Until the commit nothing visible changes.** Any failure before it (a bad file, storage, the database) leaves the previous photo.
+- **Remove:** `DELETE /api/v1/me/photo` marks the photo `RETIRED` and clears it on the profile in one transaction, then deletes its files. It answers `204`, also when there was no photo.
+- **ETag:** set and remove don't take `If-Match`, but they increase the profile's version, so `GET /api/v1/me` returns a new `ETag` ([conventions 4.6](conventions.md#46-pagination-concurrency-and-retries)).
+- A user has at most 3 `PENDING` photos: a new upload request deletes the oldest beyond that.
+- No `photo` in the profile means no photo: pixora-web shows its default picture.
+
+## 6. Cleanup
+
+Lifecycle rules are not used: S3-compatible stores don't all support them the same way. Each service runs its own scheduled job. S3 `DELETE` of a missing key succeeds, so every step can be repeated.
+
+- **post-service** deletes `PENDING` uploads older than 24 hours, and their files. If the database commit fails after the media files were written, those files have no post: the same job deletes `posts/<postId>/` files that have no post row.
+- **user-service** never lists the bucket: every file it writes is named after a `profile_photo` row. Every hour, it deletes the raw and `media` files of each `RETIRED` row and each `PENDING` row older than 24 hours (a failed commit may have written them), then the row.
+
+## 7. Serving photos
 
 ```mermaid
 sequenceDiagram
@@ -75,7 +136,7 @@ sequenceDiagram
     participant G as Gateway (BFF)
     participant S3 as Object storage
 
-    W->>G: GET /media/<postId>/0-1080.jpg (session cookie)
+    W->>G: GET /media/posts/<postId>/0-1080.jpg (session cookie)
     G->>G: Check the session (logged-in users only in v1)
     G->>S3: GET from the media bucket
     S3-->>G: The photo
@@ -83,11 +144,13 @@ sequenceDiagram
 ```
 
 - **Same origin**, so no CORS for reading photos.
+- The gateway serves `GET` and `HEAD` only, with the stored content type and `X-Content-Type-Options: nosniff`. It accepts only keys in the layout of section 2; anything else gets `404` without a call to storage.
+- The APIs return photo URLs relative to the app origin (for example `/media/profiles/<photoId>/400.jpg`). Clients use them as given and never build them.
 - Object keys are never reused (a new photo gets a new key), so the browser can cache photos forever.
 - Object storage is never exposed directly to the internet. Only the gateway can reach it.
 - In a deployment, a CDN can be put in front of `/media/**` (decided in D8).
 
-## 7. Later
+## 8. Later
 
 - Videos (v2) will need transcoding and probably asynchronous processing.
 - WebP or AVIF output for smaller files.
