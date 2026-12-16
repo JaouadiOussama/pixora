@@ -6,7 +6,8 @@
 // It gathers the facts (PR, changed files and lines, review verdicts, CI on the head commit,
 // the state of main), applies policy.mjs, and squash-merges only if every rule holds, pinned to
 // the reviewed head commit (--match-head-commit). When no CI ran on the head commit (GitHub
-// Actions unavailable), it runs the repository's checks itself in a clean worktree.
+// Actions unavailable), it runs the repository's checks itself in a clean worktree, on the PR
+// merged into the default branch. While GitHub hasn't computed `mergeable` it asks again a few times.
 // It always posts its report on the PR. Exit code: 0 merged (or would merge), 3 refused, 1 error.
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -228,11 +229,71 @@ function headCi(repoPath, sha, { ignoreDependabotJobs = false } = {}) {
   return ciState(runs, statuses);
 }
 
-function runLocalChecks(dir, sha, log) {
+/**
+ * Reads the PR until GitHub has computed `mergeable` (it is null for a moment after `main` moves),
+ * at most `attempts` times with `delayMs` between them. Returns the last read, null or not.
+ * A closed or merged PR keeps `mergeable: null` for good, so only an open one is read again.
+ */
+export function settlePr(
+  fetchPr,
+  sleep,
+  { attempts = 5, delayMs = 2000 } = {},
+) {
+  let raw = fetchPr();
+  for (
+    let i = 1;
+    i < attempts && raw.state === "open" && raw.mergeable === null;
+    i++
+  ) {
+    sleep(delayMs);
+    raw = fetchPr();
+  }
+  return raw;
+}
+
+const pause = (ms) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * Runs the repository's checks in a temporary worktree on the PR merged into `base`
+ * (`origin/<default branch>`), like the squash merge will leave `main`. The merge is never
+ * committed, and nothing is pushed. A merge that conflicts returns `{ ran: false, conflict: true }`.
+ * `options.command` and `options.stdio` are injectable for the tests.
+ */
+export function runLocalChecks(
+  dir,
+  sha,
+  base,
+  log,
+  { command: findCommand = checkCommand, stdio = "inherit" } = {},
+) {
   const worktree = mkdtempSync(join(tmpdir(), "pixora-merge-"));
   try {
-    git(dir, "worktree", "add", "--detach", worktree, sha);
-    const command = checkCommand(worktree);
+    git(dir, "worktree", "add", "--detach", worktree, base);
+    try {
+      // Its own identity: the merge isn't committed, but git still wants one on a fresh runner.
+      git(
+        worktree,
+        "-c",
+        "user.name=pixora-merge",
+        "-c",
+        "user.email=pixora-merge@localhost",
+        "merge",
+        "--no-commit",
+        "--no-ff",
+        sha,
+      );
+    } catch (error) {
+      // Only unmerged paths make it a conflict; any other failure is an error (exit 1).
+      if (!git(worktree, "diff", "--name-only", "--diff-filter=U")) throw error;
+      return {
+        ran: false,
+        passed: false,
+        conflict: true,
+        command: `merge of ${sha.slice(0, 7)} into ${base}`,
+      };
+    }
+    const command = findCommand(worktree);
     if (!command)
       return {
         ran: false,
@@ -242,9 +303,9 @@ function runLocalChecks(dir, sha, log) {
     const [cmd, args] = command;
     const printable = `${cmd} ${args.join(" ")}`;
     log(
-      `Running the repository's checks locally on ${sha.slice(0, 7)}: ${printable}`,
+      `Running the repository's checks locally on ${sha.slice(0, 7)} merged into ${base}: ${printable}`,
     );
-    const result = spawnSync(cmd, args, { cwd: worktree, stdio: "inherit" });
+    const result = spawnSync(cmd, args, { cwd: worktree, stdio });
     return { ran: true, passed: result.status === 0, command: printable };
   } finally {
     try {
@@ -266,7 +327,7 @@ export function report({ decision, pr, lines, checks, local, merged, dryRun }) {
     "| --- | --- |",
     ...[...decision.roles].map(([role, why]) => `| ${role} | ${why} |`),
     "",
-    `CI on the head commit: ${checks.state}${local?.ran ? `; local checks (\`${local.command}\`): ${local.passed ? "passed" : "failed"}` : ""}.`,
+    `CI on the head commit: ${checks.state}${local?.ran ? `; local checks on the PR merged into ${pr.defaultBranch} (\`${local.command}\`): ${local.passed ? "passed" : "failed"}` : ""}.`,
   ];
   if (!decision.ok)
     lines_.push(
@@ -286,7 +347,10 @@ export async function main(argv = process.argv.slice(2), log = console.log) {
   const repoPath = `${OWNER}/${opts.repo}`;
   const requireApp = process.env.PIXORA_MERGE_REQUIRE_APP === "true";
 
-  const raw = JSON.parse(gh("api", `repos/${repoPath}/pulls/${opts.pr}`));
+  const raw = settlePr(
+    () => JSON.parse(gh("api", `repos/${repoPath}/pulls/${opts.pr}`)),
+    pause,
+  );
   const defaultBranch = raw.base.repo.default_branch;
 
   // Local facts, computed with git exactly like the pr-size CI check.
@@ -350,7 +414,7 @@ export async function main(argv = process.argv.slice(2), log = console.log) {
     mainRed,
   });
   if (checks.state === "none" && decision.ok)
-    local = runLocalChecks(opts.dir, headSha, log);
+    local = runLocalChecks(opts.dir, headSha, base, log);
   decision = evaluate({ pr, files, lines, reviews, checks, local, mainRed });
 
   let merged = false;
