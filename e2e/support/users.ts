@@ -117,3 +117,63 @@ export async function deleteUser(user: TestUser): Promise<void> {
     throw new Error(`Deleting ${user.username} failed: ${response.status}`);
   }
 }
+
+export interface RealmSettings {
+  /** Seconds an access token lives. */
+  accessTokenLifespan?: number;
+  /** Seconds a password-reset link lives. */
+  resetLinkLifespan?: number;
+}
+
+const resetLinkAttribute =
+  "actionTokenGeneratedByUserLifespan.reset-credentials";
+
+/**
+ * Changes the realm's settings for one run and returns a function that puts the old values back.
+ * The compose environment variables only apply when the realm is imported, so a running stack
+ * is changed through the admin API instead. Tests that call this must not run beside others.
+ */
+export async function changeRealm(
+  settings: RealmSettings,
+): Promise<() => Promise<void>> {
+  const read = async () => {
+    const response = await admin("");
+    if (!response.ok) {
+      throw new Error(`Reading the realm failed: ${response.status}`);
+    }
+    return (await response.json()) as {
+      accessTokenLifespan: number;
+      attributes: Record<string, string>;
+    };
+  };
+  const write = async (realm: object) => {
+    const response = await admin("", {
+      method: "PUT",
+      body: JSON.stringify(realm),
+    });
+    if (response.status !== 204) {
+      throw new Error(`Updating the realm failed: ${response.status}`);
+    }
+  };
+
+  const before = await read();
+  await write({
+    ...before,
+    accessTokenLifespan:
+      settings.accessTokenLifespan ?? before.accessTokenLifespan,
+    attributes: {
+      ...before.attributes,
+      ...(settings.resetLinkLifespan && {
+        [resetLinkAttribute]: String(settings.resetLinkLifespan),
+      }),
+    },
+  });
+  return async () => {
+    const now = await read();
+    await write({
+      ...now,
+      accessTokenLifespan: before.accessTokenLifespan,
+      attributes: before.attributes,
+    });
+  };
+}

@@ -8,7 +8,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "test": "playwright test --project=journeys",
+    "test": "playwright test --project=journeys --project=reset-limits",
     "test:idle": "playwright test --project=idle",
     "typecheck": "tsc --noEmit"
   },
