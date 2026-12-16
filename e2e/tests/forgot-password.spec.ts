@@ -6,7 +6,6 @@ import {
   openLoginPage,
   openResetLink,
   requestReset,
-  resetConfirmation,
   submitLogin,
   submitNewPassword,
   test,
@@ -41,7 +40,6 @@ for (const kind of ["Username", "Email"] as const) {
     const unknownLogin = kind === "Email" ? `${unknown}@example.com` : unknown;
     await openForgotPasswordForm(page);
     await requestReset(page, unknownLogin);
-    await expect(page.getByText(resetConfirmation)).toBeVisible();
 
     // A control: once the next user's email has arrived, the mail path works and the unknown one has had its chance.
     const control = await browser.newPage();
@@ -49,7 +47,10 @@ for (const kind of ["Username", "Email"] as const) {
     await requestReset(control, user.username);
     await waitForEmailTo(user.email);
 
-    expect(await emailsTo(`${unknown}@example.com`)).toHaveLength(0);
+    // An unknown username has no address to send to, so for it the control email is the check.
+    if (kind === "Email") {
+      expect(await emailsTo(unknownLogin)).toHaveLength(0);
+    }
     await control.close();
   });
 }

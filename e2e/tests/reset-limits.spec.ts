@@ -62,6 +62,8 @@ test.describe("a reset ends the user's other sessions", () => {
   // The access token is the 5 minutes the story sets; here it is 10 seconds, so the second browser's
   // next call reaches Keycloak within the test's time.
   const accessTokenSeconds = 10;
+  // The wait for the other browser's next call, and Playwright's default 30 s for the rest of the test.
+  const waitMs = 4 * accessTokenSeconds * 1000;
   let restoreRealm: () => Promise<void>;
   test.beforeAll(async () => {
     restoreRealm = await changeRealm({
@@ -79,6 +81,7 @@ test.describe("a reset ends the user's other sessions", () => {
     page,
     user,
   }) => {
+    test.setTimeout(30_000 + waitMs);
     const other = await browser.newPage();
     await logIn(other, user.username, user.password);
 
@@ -95,7 +98,7 @@ test.describe("a reset ends the user's other sessions", () => {
       await expect(other.getByLabel("Password", { exact: true })).toBeVisible({
         timeout: 1_000,
       });
-    }).toPass({ timeout: 4 * accessTokenSeconds * 1000 });
+    }).toPass({ timeout: waitMs });
     await expect(other.getByText(user.username)).toHaveCount(0);
 
     await page.reload();

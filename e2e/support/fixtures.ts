@@ -122,7 +122,9 @@ export async function openForgotPasswordForm(page: Page): Promise<void> {
 export async function requestReset(page: Page, login: string): Promise<void> {
   await page.getByLabel("Username or email").fill(login);
   await page.getByRole("button", { name: "Submit" }).click();
-  await expect(page.getByText(resetConfirmation)).toBeVisible();
+  await expect(
+    page.getByText(resetConfirmation, { exact: true }),
+  ).toBeVisible();
 }
 
 export const resetConfirmation =
