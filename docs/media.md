@@ -77,8 +77,8 @@ These hold for every photo, post or profile.
 - **Metadata removal:** the EXIF orientation is applied first, so photos don't end up rotated. Then photos are converted to sRGB and re-encoded as JPEG (quality 0.85) with no metadata at all: no EXIF (including **GPS location**), XMP or colour profile. Transparency is flattened onto white.
 - **The original upload is not kept.**
 - **Presigned URLs:** 5 minutes, one per file, with content type and length signed, so the browser can't upload something else or something bigger. The service still checks the stored size before reading the file.
-- **Ownership:** an upload can be used only by the user who requested it, and only once. An upload that fails to decode is used up too.
-- **Rate limit:** upload requests per user per hour are limited ([authentication.md section 9](authentication.md#9-security-settings)); since each decoding attempt uses up an upload, that limit also bounds the work and the storage one user can cause.
+- **Ownership:** an upload can be used only by the user who requested it, and only once. A save that is refused once the decoding permit is held (format, pixel cap, crop, decoding) uses up the upload too; a save sent twice gets the current profile.
+- **Rate limit:** upload requests per user per hour are limited ([authentication.md section 9](authentication.md#9-security-settings)); the count and the insert run under a lock on the user's profile row, so parallel requests can't all pass it. Since every save that takes the decoding permit uses up an upload, that limit also bounds the work and the storage one user can cause.
 - **Processing runs in the request** that uses the upload, on virtual threads. If it gets too slow, it moves to an asynchronous step through a new ADR.
 
 ## 5. Set, replace and remove a profile photo
