@@ -62,20 +62,23 @@ sequenceDiagram
     P-->>W: 201 Created (the post)
 ```
 
-- 1 to 10 photos per post, each processed on its own virtual thread.
+- 1 to 10 photos per post, processed on virtual threads within the decoding permits of section 4.
 - Two sizes per photo: the feed size (1080 px wide) and the thumbnail (320 px wide). If processing gets too slow, it moves to an asynchronous step (post status `PROCESSING`) through a new ADR.
 
 ## 4. Rules
 
 These hold for every photo, post or profile.
 
-- **Accepted input:** JPEG, PNG and WebP, up to **10 MB** (10 × 1024 × 1024 bytes) per photo, at most 100 megapixels.
+- **Accepted input:** JPEG, PNG and WebP, up to **10 MB** (10 × 1024 × 1024 bytes) per photo, at most **50 megapixels**.
 - **The check is on the content.** The format comes from the file's first bytes (`FF D8 FF` JPEG, the PNG signature, `RIFF....WEBP` WebP); the extension and the declared type are not trusted. Any other format is refused, even one Java can read (GIF, TIFF, BMP). The size in pixels is read from the header and checked before decoding, so a small file can't expand into a huge image.
 - **Libraries:** the JDK's Image I/O, [TwelveMonkeys ImageIO](https://github.com/haraldk/TwelveMonkeys) (`imageio-jpeg`, `imageio-webp`) for WebP and unusual JPEGs (CMYK, broken colour profiles), and [metadata-extractor](https://github.com/drewnoakes/metadata-extractor) for the EXIF orientation. Animated files keep their first frame.
+- **Only the EXIF block is parsed** for the orientation: the JPEG APP1 segment, the PNG `eXIf` chunk or the WebP `EXIF` chunk, each passed to metadata-extractor's `ExifReader`. Its whole-file readers are never used: they inflate compressed PNG text chunks without a limit. An ICC profile needed for the sRGB conversion is read with a 1 MB cap.
+- **Memory:** some decoders hold the whole image whatever region is asked for (lossless WebP, progressive JPEG), so the pixel cap sets the memory: about 200 MB of heap and 150 MB of native memory per photo being decoded. A semaphore limits how many decode at once, sized to the heap; the request waits at most 2 seconds for it, then gets `503` with `Retry-After`. user-service has one permit.
 - **Metadata removal:** the EXIF orientation is applied first, so photos don't end up rotated. Then photos are converted to sRGB and re-encoded as JPEG (quality 0.85) with no metadata at all: no EXIF (including **GPS location**), XMP or colour profile. Transparency is flattened onto white.
 - **The original upload is not kept.**
 - **Presigned URLs:** 5 minutes, one per file, with content type and length signed, so the browser can't upload something else or something bigger. The service still checks the stored size before reading the file.
-- **Ownership:** an upload can be used only by the user who requested it, and only once.
+- **Ownership:** an upload can be used only by the user who requested it, and only once. An upload that fails to decode is used up too.
+- **Rate limit:** upload requests per user per hour are limited ([authentication.md section 9](authentication.md#9-security-settings)); since each decoding attempt uses up an upload, that limit also bounds the work and the storage one user can cause.
 - **Processing runs in the request** that uses the upload, on virtual threads. If it gets too slow, it moves to an asynchronous step through a new ADR.
 
 ## 5. Set, replace and remove a profile photo
@@ -103,29 +106,32 @@ sequenceDiagram
     U->>W: Move and zoom in the frame, save
     W->>G: PUT /api/v1/me/photo (uploadId, crop x, y, size)
     G->>US: Same, with Bearer JWT
-    US->>DB: Check the upload is this user's and PENDING
+    US->>DB: Check the upload is this user's, PENDING and under 30 minutes old
+    US->>US: Take the decoding permit (wait at most 2 s)
     US->>S3: HEAD, then GET the raw file
     US->>US: Check the format from the bytes and the pixel count
-    US->>US: Read the orientation, decode only the square, turn it upright
+    US->>US: Read the orientation from the EXIF block, decode the square, turn it upright
     US->>US: Make 400 and 128 px JPEGs without metadata
     US->>S3: PUT profiles/<photoId>/400.jpg and 128.jpg to media
-    US->>DB: BEGIN, photo CURRENT, previous photo RETIRED, profile points at it, version + 1, COMMIT
+    US->>DB: BEGIN, photo CURRENT if still PENDING, previous photo RETIRED, profile points at it, version + 1, COMMIT
     US-->>W: 200 (the profile, with a new ETag)
-    US->>S3: Delete the raw file and the previous photo's files (best effort)
+    Note over US,S3: No file is deleted here: the hourly cleanup does it (section 6)
 ```
 
-- **Until the commit nothing visible changes.** Any failure before it (a bad file, storage, the database) leaves the previous photo.
-- **Remove:** `DELETE /api/v1/me/photo` marks the photo `RETIRED` and clears it on the profile in one transaction, then deletes its files. It answers `204`, also when there was no photo.
+- **Until the commit nothing visible changes.** Any failure before it (a bad file, storage, the database) leaves the previous photo. The request gives up after 60 seconds.
+- **Remove:** `DELETE /api/v1/me/photo` marks the photo `RETIRED` and clears it on the profile in one transaction; cleanup deletes the files. It answers `204`, also when there was no photo.
 - **ETag:** set and remove don't take `If-Match`, but they increase the profile's version, so `GET /api/v1/me` returns a new `ETag` ([conventions 4.6](conventions.md#46-pagination-concurrency-and-retries)).
-- A user has at most 3 `PENDING` photos: a new upload request deletes the oldest beyond that.
+- The same save sent twice gets the current profile; an upload retired meanwhile is refused as expired.
 - No `photo` in the profile means no photo: pixora-web shows its default picture.
 
 ## 6. Cleanup
 
 Lifecycle rules are not used: S3-compatible stores don't all support them the same way. Each service runs its own scheduled job. S3 `DELETE` of a missing key succeeds, so every step can be repeated.
 
-- **post-service** deletes `PENDING` uploads older than 24 hours, and their files. If the database commit fails after the media files were written, those files have no post: the same job deletes `posts/<postId>/` files that have no post row.
-- **user-service** never lists the bucket: every file it writes is named after a `profile_photo` row. Every hour, it deletes the raw and `media` files of each `RETIRED` row and each `PENDING` row older than 24 hours (a failed commit may have written them), then the row.
+- **post-service** deletes `PENDING` uploads older than 24 hours, and their files. If the database commit fails after the media files were written, those files have no post: the same job deletes `posts/<postId>/` files that have no post row. That needs listing the bucket; it is decided again when post-service is built, and may take user-service's rule below.
+- **user-service** never lists the bucket: every file it writes is named after a `profile_photo` row. **Nothing deletes a row's files while the row can still be used**, so only the job deletes files; requests only change a row's status. A row is unusable after an hour: its presigned URL has expired (5 minutes), set-photo refuses it (30 minutes) and any request on it has given up (60 seconds). Every hour the job:
+  - deletes the raw and both `media` files of every row that is not `CURRENT` and is older than 1 hour (a failed request may have written them), then the row;
+  - deletes the raw file of every `CURRENT` row older than 1 hour that still has one, and records `raw_deleted_at`.
 
 ## 7. Serving photos
 
@@ -140,15 +146,16 @@ sequenceDiagram
     G->>G: Check the session (logged-in users only in v1)
     G->>S3: GET from the media bucket
     S3-->>G: The photo
-    G-->>W: The photo, Cache-Control public, max-age 1 year, immutable
+    G-->>W: The photo, Cache-Control private, max-age 1 year, immutable
 ```
 
 - **Same origin**, so no CORS for reading photos.
-- The gateway serves `GET` and `HEAD` only, with the stored content type and `X-Content-Type-Options: nosniff`. It accepts only keys in the layout of section 2; anything else gets `404` without a call to storage.
+- The gateway serves `GET` and `HEAD` only, with `Cache-Control: private, max-age=31536000, immutable` (browsers keep photos; shared caches don't, since only signed-in users may see them), `Content-Type: image/jpeg` set from the matched pattern, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`.
+- **Key allow-list:** the gateway matches the decoded, normalized path against the exact layout of section 2 (`profiles/<uuid>/(400|128).jpg`, `posts/<uuid>/[0-9]-(1080|320).jpg`, lowercase UUIDv7s). It refuses `..`, `%2F`, `%5C` and double encoding, and builds the S3 key from the matched parts, never from the raw path, against the fixed `media` bucket. Anything else gets `404` without a call to storage.
 - The APIs return photo URLs relative to the app origin (for example `/media/profiles/<photoId>/400.jpg`). Clients use them as given and never build them.
 - Object keys are never reused (a new photo gets a new key), so the browser can cache photos forever.
-- Object storage is never exposed directly to the internet. Only the gateway can reach it.
-- In a deployment, a CDN can be put in front of `/media/**` (decided in D8).
+- **Storage access:** no anonymous access. Browsers reach storage only with a presigned PUT to `uploads`; every read goes through the gateway. Each component has its own key: user-service and post-service read and write `uploads` and `media` (limited to their prefix where the store supports it), the gateway only reads `media`.
+- In a deployment, a CDN can be put in front of `/media/**` (decided in D8). Because responses are `private`, it has to check the session or a signed cookie or URL; serving photos without a session would be a product decision.
 
 ## 8. Later
 
