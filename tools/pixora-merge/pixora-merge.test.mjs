@@ -497,6 +497,15 @@ test("runs of a check that started in the same second are ordered by id", () => 
   assert.equal(ciState(runs, []).state, "success");
 });
 
+test("a newer run without started_at (still queued) is ordered by id", () => {
+  const runs = [
+    run(1, "2026-12-18T10:00:00Z", "completed", "failure"),
+    run(2, null, "queued", null),
+  ];
+  assert.equal(ciState(runs, []).state, "pending");
+  assert.equal(ciState([...runs].reverse(), []).state, "pending");
+});
+
 test("an older failure of one check doesn't hide a failure of another check", () => {
   const runs = [
     run(1, "2026-12-18T10:00:00Z", "completed", "failure"),

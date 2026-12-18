@@ -130,18 +130,18 @@ export function checkCommand(dir) {
 /**
  * Keeps the latest check run of each name, the way GitHub's required status checks read them:
  * a re-run (or a closed and reopened PR) starts a new run, and the old one no longer counts.
- * "Latest" is the later `started_at`, and the higher `id` when they are equal.
+ * "Latest" is the later `started_at`; when they are equal, or one is missing (a run that is
+ * still queued), the higher `id`, which GitHub assigns in creation order.
  */
 export function latestPerName(checkRuns) {
+  const isLater = (a, b) =>
+    a.started_at && b.started_at && a.started_at !== b.started_at
+      ? a.started_at > b.started_at
+      : (a.id ?? 0) > (b.id ?? 0);
   const latest = new Map();
   for (const r of checkRuns) {
     const kept = latest.get(r.name);
-    const later =
-      !kept ||
-      (r.started_at ?? "") > (kept.started_at ?? "") ||
-      ((r.started_at ?? "") === (kept.started_at ?? "") &&
-        (r.id ?? 0) > (kept.id ?? 0));
-    if (later) latest.set(r.name, r);
+    if (!kept || isLater(r, kept)) latest.set(r.name, r);
   }
   return [...latest.values()];
 }
