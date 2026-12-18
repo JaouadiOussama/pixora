@@ -128,11 +128,31 @@ export function checkCommand(dir) {
 }
 
 /**
- * Summarizes check runs and commit statuses on a commit. Runs GitHub never started (Actions
- * unavailable, `notStarted: true`) count as absent, so the gate falls back to local checks.
+ * Keeps the latest check run of each name, the way GitHub's required status checks read them:
+ * a re-run (or a closed and reopened PR) starts a new run, and the old one no longer counts.
+ * "Latest" is the later `started_at`; when they are equal, or one is missing (a run that is
+ * still queued), the higher `id`, which GitHub assigns in creation order.
+ */
+export function latestPerName(checkRuns) {
+  const isLater = (a, b) =>
+    a.started_at && b.started_at && a.started_at !== b.started_at
+      ? a.started_at > b.started_at
+      : (a.id ?? 0) > (b.id ?? 0);
+  const latest = new Map();
+  for (const r of checkRuns) {
+    const kept = latest.get(r.name);
+    if (!kept || isLater(r, kept)) latest.set(r.name, r);
+  }
+  return [...latest.values()];
+}
+
+/**
+ * Summarizes check runs and commit statuses on a commit, counting only the latest run of each
+ * check. Runs GitHub never started (Actions unavailable, `notStarted: true`) count as absent,
+ * so the gate falls back to local checks.
  */
 export function ciState(checkRuns, statuses) {
-  const runs = checkRuns.filter(
+  const runs = latestPerName(checkRuns).filter(
     (r) => r.name !== "merge-gate" && !r.notStarted,
   );
   const items = [

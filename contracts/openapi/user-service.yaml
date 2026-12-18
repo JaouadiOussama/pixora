@@ -45,6 +45,55 @@ paths:
           $ref: "#/components/responses/InternalServerError"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/users/{username}:
+    get:
+      operationId: getUserProfile
+      tags: [Users]
+      summary: Get a user's profile by username
+      description: |
+        Returns the public profile of any user to any signed-in user: every account is public in v1.
+        The username in the path is matched **ignoring capitals**, so `Sara.K` returns the profile of
+        `sara.k`, and the response always carries the username in lower case. Any value that matches
+        no account gets `404`, including one the sign-up rules would never allow: the parameter has no
+        `pattern`, so the answer is never `400`.
+      parameters:
+        - name: username
+          in: path
+          required: true
+          description: The username of the profile to read, in any capitals.
+          schema:
+            type: string
+          example: Sara.K
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+              examples:
+                complete:
+                  summary: A profile with a display name and a bio.
+                  value:
+                    id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f80
+                    username: sara.k
+                    displayName: Sara K.
+                    bio: Street photography, mostly at dusk.
+                neverEdited:
+                  summary: A profile its owner has never edited, so the optional fields are absent.
+                  value:
+                    id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f81
+                    username: tom_87
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/ProfileNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
 components:
   securitySchemes:
     sessionCookie:
@@ -68,6 +117,26 @@ components:
           type: string
           format: email
           description: The email address the user signed up with. It is not verified in v1.
+    UserProfile:
+      type: object
+      description: |
+        What anyone signed in can see of a user. It has no email (private) and no counts. Optional
+        fields are omitted when the user has not set them (conventions 4.3).
+      required: [id, username]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The user's id (the Keycloak `sub`, ADR-0026). Treat it as an opaque string.
+        username:
+          type: string
+          description: The username in lower case, whatever capitals the request used.
+        displayName:
+          type: string
+          description: The name the user chose to show. Absent until they set one.
+        bio:
+          type: string
+          description: A short text about the user. Absent until they write one.
     Problem:
       type: object
       description: An RFC 9457 problem with Pixora's extensions (conventions section 4.5).
@@ -115,6 +184,20 @@ components:
             detail: Sign in to use this endpoint.
             instance: /api/v1/me
             code: UNAUTHENTICATED
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    ProfileNotFound:
+      description: No account has this username. The body says nothing else about any user.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: No profile has this username.
+            instance: /api/v1/users/nobody
+            code: PROFILE_NOT_FOUND
             traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     TooManyRequests:
       description: The caller is rate limited by the gateway.
