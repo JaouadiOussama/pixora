@@ -448,6 +448,67 @@ test("CI state from check runs and statuses", () => {
   );
 });
 
+// PR #10 of pixora-user-service: the first `ci` run failed (Docker Hub rate limit), the run
+// started by closing and reopening the PR passed. GitHub reports both on the same commit.
+const run = (id, startedAt, status, conclusion, name = "build / build") => ({
+  id,
+  name,
+  started_at: startedAt,
+  status,
+  conclusion,
+});
+
+test("only the latest run of a check counts: an older failure is replaced by a newer success", () => {
+  const runs = [
+    run(1, "2026-12-18T10:00:00Z", "completed", "failure"),
+    run(2, "2026-12-18T10:05:00Z", "completed", "success"),
+  ];
+  assert.deepEqual(ciState(runs, []), { state: "success", failing: [] });
+  assert.deepEqual(ciState([...runs].reverse(), []), {
+    state: "success",
+    failing: [],
+  });
+});
+
+test("only the latest run of a check counts: a newer failure replaces an older success", () => {
+  const runs = [
+    run(1, "2026-12-18T10:00:00Z", "completed", "success"),
+    run(2, "2026-12-18T10:05:00Z", "completed", "failure"),
+  ];
+  assert.deepEqual(ciState(runs, []), {
+    state: "failure",
+    failing: ["build / build"],
+  });
+});
+
+test("a newer run still in progress makes the check pending, even if the older one failed", () => {
+  const runs = [
+    run(1, "2026-12-18T10:00:00Z", "completed", "failure"),
+    run(2, "2026-12-18T10:05:00Z", "in_progress", null),
+  ];
+  assert.deepEqual(ciState(runs, []), { state: "pending", failing: [] });
+});
+
+test("runs of a check that started in the same second are ordered by id", () => {
+  const runs = [
+    run(7, "2026-12-18T10:00:00Z", "completed", "success"),
+    run(3, "2026-12-18T10:00:00Z", "completed", "failure"),
+  ];
+  assert.equal(ciState(runs, []).state, "success");
+});
+
+test("an older failure of one check doesn't hide a failure of another check", () => {
+  const runs = [
+    run(1, "2026-12-18T10:00:00Z", "completed", "failure"),
+    run(2, "2026-12-18T10:05:00Z", "completed", "success"),
+    run(3, "2026-12-18T10:05:00Z", "completed", "failure", "image / image"),
+  ];
+  assert.deepEqual(ciState(runs, []), {
+    state: "failure",
+    failing: ["image / image"],
+  });
+});
+
 // The checks GitHub reported on main after f2f174c: Dependabot's security update job failed
 // (event "dynamic") next to a green docs run (event "push").
 const dependabotJob = {
