@@ -123,21 +123,22 @@ Rules for every HTTP API. [Spectral](https://github.com/stoplightio/spectral) ch
 
 ### 4.4 Status codes
 
-| Code                        | When                                                                          |
-| --------------------------- | ----------------------------------------------------------------------------- |
-| `200 OK`                    | Read or update with a response body                                           |
-| `201 Created`               | Created; the `Location` header points to the new resource                     |
-| `204 No Content`            | Success with nothing to return (`DELETE`, relationship `PUT`)                 |
-| `400 Bad Request`           | Malformed or invalid input; field errors are listed in `errors`               |
-| `401 Unauthorized`          | Not logged in (the gateway never redirects `/api/**` requests)                |
-| `403 Forbidden`             | Logged in but not allowed                                                     |
-| `404 Not Found`             | Doesn't exist, or the caller isn't allowed to know it exists                  |
-| `409 Conflict`              | A business rule conflict: username taken, already following                   |
-| `412 Precondition Failed`   | The resource changed since the client read it (see 4.6)                       |
-| `422 Unprocessable Content` | An `Idempotency-Key` was reused with a different request body                 |
-| `428 Precondition Required` | An update without the required `If-Match` header                              |
-| `429 Too Many Requests`     | Rate limited by the gateway (per user, in Redis), with a `Retry-After` header |
-| `500` / `503`               | Unexpected error / a dependency is unavailable; never with internal details   |
+| Code                         | When                                                                                                         |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `200 OK`                     | Read or update with a response body                                                                          |
+| `201 Created`                | Created; the `Location` header points to the new resource                                                    |
+| `204 No Content`             | Success with nothing to return (`DELETE`, relationship `PUT`)                                                |
+| `400 Bad Request`            | Malformed or invalid input; field errors are listed in `errors`                                              |
+| `401 Unauthorized`           | Not logged in (the gateway never redirects `/api/**` requests)                                               |
+| `403 Forbidden`              | Logged in but not allowed                                                                                    |
+| `404 Not Found`              | Doesn't exist, or the caller isn't allowed to know it exists                                                 |
+| `409 Conflict`               | A business rule conflict: username taken, already following                                                  |
+| `412 Precondition Failed`    | The resource changed since the client read it (see 4.6)                                                      |
+| `415 Unsupported Media Type` | The body's `Content-Type` isn't one the operation accepts; on a `PATCH`, the response carries `Accept-Patch` |
+| `422 Unprocessable Content`  | An `Idempotency-Key` was reused with a different request body                                                |
+| `428 Precondition Required`  | An update without the required `If-Match` header, or with `If-Match: *`                                      |
+| `429 Too Many Requests`      | Rate limited by the gateway (per user, in Redis), with a `Retry-After` header                                |
+| `500` / `503`                | Unexpected error / a dependency is unavailable; never with internal details                                  |
 
 ### 4.5 Errors: RFC 9457 Problem Details
 
@@ -155,7 +156,7 @@ Every error response is `application/problem+json`:
 }
 ```
 
-- Standard members: `type`, `title`, `status`, `detail`, `instance`. `type` is `about:blank` when the status code says it all; otherwise it identifies the problem type in the hub's problem catalog (`contracts/problem-types.md`, created with the first specific error).
+- Standard members: `type`, `title`, `status`, `detail`, `instance`. `type` is `about:blank` when the status code says it all; otherwise it identifies the problem type in the hub's problem catalog (`contracts/problem-types.md`, created with the first specific error). With `about:blank`, `code` still names the problem (`UNAUTHENTICATED`, `PROFILE_NOT_FOUND`); when nothing more specific fits, it is the status name in UPPER_SNAKE_CASE (`PRECONDITION_FAILED`, `UNSUPPORTED_MEDIA_TYPE`). A `400` for a body that can't be read is `BAD_REQUEST`, with no `errors`.
 - Pixora extensions:
   - `code`: a stable, machine-readable code (UPPER_SNAKE_CASE). Angular chooses the message to show from it, never from `detail`.
   - `errors`: for `400`, the list of field errors: `[{ "field": "username", "code": "TOO_SHORT", "message": "..." }]`.
@@ -165,7 +166,8 @@ Every error response is `application/problem+json`:
 ### 4.6 Pagination, concurrency and retries
 
 - **Cursor pagination everywhere:** `GET /api/v1/feed?limit=20&cursor=<opaque>` returns `{ "items": [...], "nextCursor": "<opaque>" }`. `nextCursor` is absent on the last page. The default `limit` is 20 and the maximum is 100. The cursor is opaque: clients never build or parse it. Each endpoint has a fixed order (for example newest first). Offset pagination (`?page=3`) is not used: on data that changes while you scroll it returns duplicates or skips items. Spring Data's keyset scrolling implements cursors.
-- **Optimistic concurrency on updates:** a resource that can be edited returns an `ETag` (from the JPA `@Version` field). Updates must send `If-Match` with that value; a stale value gets `412`, a missing one `428`. This stops two tabs from silently overwriting each other.
+- **Optimistic concurrency on updates:** a resource that can be edited returns an `ETag` (from the JPA `@Version` field). Updates must send `If-Match` with that value; a stale or malformed value gets `412`, a missing one `428`. `If-Match: *` counts as missing (`428`): it carries no version. This stops two tabs from silently overwriting each other.
+- **Order of the checks on a write:** `401`, `415`, `400` for a body that can't be read, `428`, `412`, then `400` with `errors` for invalid fields. Preconditions come after the normal request checks and before the content is processed ([RFC 9110 13.2.1](https://www.rfc-editor.org/rfc/rfc9110#section-13.2.1)), so a stale tab never sees field errors for an edit it can't save.
 - **Idempotent creation:** `POST /api/v1/posts` requires an `Idempotency-Key` header (a UUID generated by the client per user action). The same key with the same body returns the original response instead of creating a second post; the same key with a different body gets `422`. Keys are kept for 24 hours.
 - `GET`, `PUT` and `DELETE` are idempotent by definition (RFC 9110) and safe to retry.
 
