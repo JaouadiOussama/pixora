@@ -156,7 +156,7 @@ Every error response is `application/problem+json`:
 }
 ```
 
-- Standard members: `type`, `title`, `status`, `detail`, `instance`. `type` is `about:blank` when the status code says it all, and then `code` is the status name in UPPER_SNAKE_CASE (`PRECONDITION_FAILED`); a `400` for a body that can't be read (not JSON, or not an object) is `BAD_REQUEST`, with no `errors`. Otherwise it identifies the problem type in the hub's problem catalog (`contracts/problem-types.md`, created with the first specific error).
+- Standard members: `type`, `title`, `status`, `detail`, `instance`. `type` is `about:blank` when the status code says it all; otherwise it identifies the problem type in the hub's problem catalog (`contracts/problem-types.md`, created with the first specific error). With `about:blank`, `code` still names the problem (`UNAUTHENTICATED`, `PROFILE_NOT_FOUND`); when nothing more specific fits, it is the status name in UPPER_SNAKE_CASE (`PRECONDITION_FAILED`, `UNSUPPORTED_MEDIA_TYPE`). A `400` for a body that can't be read is `BAD_REQUEST`, with no `errors`.
 - Pixora extensions:
   - `code`: a stable, machine-readable code (UPPER_SNAKE_CASE). Angular chooses the message to show from it, never from `detail`.
   - `errors`: for `400`, the list of field errors: `[{ "field": "username", "code": "TOO_SHORT", "message": "..." }]`.

@@ -143,10 +143,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/CsrfTokenInvalid"
-        "415":
-          $ref: "#/components/responses/UnsupportedMediaType"
         "412":
           $ref: "#/components/responses/PreconditionFailed"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "428":
           $ref: "#/components/responses/PreconditionRequired"
         "429":
