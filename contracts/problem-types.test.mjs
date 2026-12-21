@@ -8,7 +8,7 @@ const typeBase =
   "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#";
 
 // Splits the catalog into its entries: a `## <anchor>` heading, a `**Code:**` and a `**Status:**`
-// line, and the first json code block (the example body).
+// line, the first json code block (the example body) and the first column of any table (field codes).
 async function readCatalog() {
   const text = await readFile(catalogFile, "utf8");
   return text
@@ -18,6 +18,7 @@ async function readCatalog() {
       anchor: section.split("\n")[0].trim(),
       code: section.match(/^\*\*Code:\*\* `([^`]+)`/m)?.[1],
       status: Number(section.match(/^\*\*Status:\*\* (\d{3})/m)?.[1]),
+      fieldCodes: [...section.matchAll(/^\| `([A-Z_]+)`/gm)].map((m) => m[1]),
       example: JSON.parse(
         section.match(/```json\n([\s\S]*?)```/)?.[1] ?? "null",
       ),
@@ -60,6 +61,9 @@ test("shouldListValidationFailedAs400WithItsFieldErrorCodes", async () => {
   const entry = entries.find(({ anchor }) => anchor === "validation-failed");
   assert.equal(entry?.code, "VALIDATION_FAILED");
   assert.equal(entry.status, 400);
+  for (const code of ["TOO_LONG", "INVALID_CHARACTERS"]) {
+    assert.ok(entry.fieldCodes.includes(code), `the table lists ${code}`);
+  }
   assert.ok(entry.example.errors.length > 0, "the example lists field errors");
   for (const { field, code } of entry.example.errors) {
     assert.ok(field, "a field error names its field");

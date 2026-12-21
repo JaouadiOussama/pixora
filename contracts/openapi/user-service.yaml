@@ -88,6 +88,10 @@ paths:
         response. A value that is not the current `ETag` (including one that is malformed, or `*`) gets
         `412`; a missing header gets `428`. A change that leaves the profile as it was keeps its `ETag`.
         A request that passes the checks and changes the profile returns the new `ETag`.
+
+        The checks run in this order, and the first one that fails answers: the session (`401`), the
+        `If-Match` header (`428`, then `412`), then the body (`400`). So a stale tab gets `412`, not
+        field errors for an edit it could not save anyway.
       parameters:
         - name: If-Match
           in: header
@@ -352,8 +356,12 @@ components:
             traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     ValidationFailed:
       description: |
-        The body is not a valid patch. `errors` lists each invalid field with its `code`; nothing is saved.
-        The codes are in the [problem catalog](https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed).
+        The body is not a valid patch; nothing is saved. Two cases:
+        - A field is invalid: `type` is `validation-failed` and `errors` lists each invalid field with its
+          `code`, as in the [problem catalog](https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed).
+        - There is no field to name: the body is not JSON, or is JSON that is not an object (`[]`, `"x"`,
+          `null`; RFC 7396 would let such a value replace the whole profile). `type` is `about:blank`,
+          `code` is `BAD_REQUEST` and there is no `errors`.
       content:
         application/problem+json:
           schema:
@@ -401,6 +409,16 @@ components:
                   - field: username
                     code: UNKNOWN_FIELD
                     message: This field can't be changed here.
+            notAnObject:
+              summary: The body is not JSON, or is JSON that is not an object. There is no field to name.
+              value:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: The body must be a JSON object.
+                instance: /api/v1/me
+                code: BAD_REQUEST
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     CsrfTokenInvalid:
       description: The gateway refused the write because the CSRF token is missing or invalid; the request never reached the service.
       content:
