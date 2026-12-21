@@ -85,13 +85,14 @@ paths:
           character. `maxLength` in the schema is only the safety cap (10 × the limit, in code points).
 
         `If-Match` is required and must be the `ETag` of the last `GET /api/v1/me` or `PATCH /api/v1/me`
-        response. A value that is not the current `ETag` (including one that is malformed, or `*`) gets
-        `412`; a missing header gets `428`. A change that leaves the profile as it was keeps its `ETag`.
+        response. A value that is not the current `ETag`, including a malformed one, gets `412`. A missing
+        header, or `*` (which carries no version), gets `428`. A change that leaves the profile as it was keeps its `ETag`.
         A request that passes the checks and changes the profile returns the new `ETag`.
 
         The checks run in this order, and the first one that fails answers: the session (`401`), the
-        `If-Match` header (`428`, then `412`), then the body (`400`). So a stale tab gets `412`, not
-        field errors for an edit it could not save anyway.
+        content type (`415`), a body that cannot be read (`400` `BAD_REQUEST`), the `If-Match` header
+        (`428`, then `412`), then the fields (`400` `VALIDATION_FAILED`). So a stale tab gets `412`, not
+        field errors for an edit it could not save anyway (conventions 4.6).
       parameters:
         - name: If-Match
           in: header
@@ -142,6 +143,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/CsrfTokenInvalid"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "412":
           $ref: "#/components/responses/PreconditionFailed"
         "428":
@@ -447,8 +450,29 @@ components:
             instance: /api/v1/me
             code: PRECONDITION_FAILED
             traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    UnsupportedMediaType:
+      description: The `Content-Type` is not `application/merge-patch+json`. The `Accept-Patch` header says which patch format the operation accepts.
+      headers:
+        Accept-Patch:
+          description: The patch format the operation accepts.
+          required: true
+          schema:
+            type: string
+          example: application/merge-patch+json
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Unsupported Media Type
+            status: 415
+            detail: Send the body as application/merge-patch+json.
+            instance: /api/v1/me
+            code: UNSUPPORTED_MEDIA_TYPE
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     PreconditionRequired:
-      description: The request has no `If-Match` header.
+      description: The request has no `If-Match` header, or its value is `*`, which carries no version.
       content:
         application/problem+json:
           schema:
