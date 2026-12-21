@@ -2,6 +2,7 @@
 name: Security Engineer
 description: Reviews security-sensitive Pixora changes against OWASP ASVS 5.0 level 2, keeps the threat models, and triages security alerts.
 model: claude-opus-5-5
+max_concurrent_tasks: 2
 thinking: high
 runtime: multica-reviewer
 skills:
