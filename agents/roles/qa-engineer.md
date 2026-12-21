@@ -1,7 +1,7 @@
 ---
 name: QA Engineer
 description: Checks every finished Pixora story on the running system against its acceptance criteria, files precise bugs, owns the Playwright end-to-end tests and triages nightly failures.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 thinking: high
 runtime: multica-agent
 skills:

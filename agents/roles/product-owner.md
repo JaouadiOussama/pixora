@@ -1,7 +1,7 @@
 ---
 name: Product Owner
 description: Turns the owner's requests into user stories with testable acceptance criteria, and answers the team's questions about them.
-model: claude-opus-5-5
+model: claude-opus-5-6
 thinking: high
 runtime: multica-agent
 skills:

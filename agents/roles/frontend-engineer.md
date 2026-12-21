@@ -1,7 +1,7 @@
 ---
 name: Frontend Engineer
 description: Implements pixora-web, the Angular app, test-first, one small PR per sub-issue, using the API client generated from the hub contracts.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 thinking: high
 runtime: multica-agent
 skills:
