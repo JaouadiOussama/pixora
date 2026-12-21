@@ -54,3 +54,19 @@ test("shouldListCsrfTokenInvalidAs403", async () => {
   assert.equal(entry?.code, "CSRF_TOKEN_INVALID");
   assert.equal(entry.status, 403);
 });
+
+test("shouldListValidationFailedAs400WithItsFieldErrorCodes", async () => {
+  const entries = await readCatalog();
+  const entry = entries.find(({ anchor }) => anchor === "validation-failed");
+  assert.equal(entry?.code, "VALIDATION_FAILED");
+  assert.equal(entry.status, 400);
+  assert.ok(entry.example.errors.length > 0, "the example lists field errors");
+  for (const { field, code } of entry.example.errors) {
+    assert.ok(field, "a field error names its field");
+    assert.match(
+      code,
+      /^[A-Z]+(_[A-Z]+)*$/,
+      `${field}: code is UPPER_SNAKE_CASE`,
+    );
+  }
+});

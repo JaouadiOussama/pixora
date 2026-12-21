@@ -25,10 +25,101 @@ paths:
       summary: Get the signed-in user
       description: |
         Returns the profile of the signed-in user. The first call after sign-up creates the profile
-        (authentication.md section 5), so it never answers 404 for a signed-in user.
+        (authentication.md section 5), so it never answers 404 for a signed-in user. The response
+        carries an `ETag`: send it back as `If-Match` in `PATCH /api/v1/me` (conventions 4.6).
       responses:
         "200":
           description: The signed-in user's profile.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentUser"
+              examples:
+                complete:
+                  summary: A user who has set a display name and a bio.
+                  value:
+                    id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f80
+                    username: sara.k
+                    email: sara.k@example.com
+                    displayName: Sara K.
+                    bio: |-
+                      Street photography, mostly at dusk.
+                      Tunis 🇹🇳
+                neverEdited:
+                  summary: A user who has never edited the profile, so the optional fields are absent.
+                  value:
+                    id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f81
+                    username: tom_87
+                    email: tom@example.com
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    patch:
+      operationId: updateCurrentUser
+      tags: [Users]
+      summary: Update the signed-in user's display name and bio
+      description: |
+        Changes the display name and the bio of the signed-in user. It always acts on the caller, whose
+        identity comes from the session: the request has no user id, and no operation of this API
+        writes to another user's profile (`/api/v1/users/{username}` is read-only).
+
+        The body is a JSON Merge Patch (RFC 7396, `application/merge-patch+json`). A member that is
+        absent stays as it is; a member that is `null`, empty, or empty after cleaning **removes** the
+        field, and the profile then shows nothing in its place. `{}` is valid and changes nothing.
+        Only `displayName` and `bio` can be patched: any other member, `username`, `email` and `id`
+        included, is a `400` (`UNKNOWN_FIELD`).
+
+        Each text is cleaned, then checked, as [ADR-0029](https://github.com/JaouadiOussama/pixora/blob/main/docs/decisions/0029-user-entered-text-is-counted-in-grapheme-clusters.md)
+        says, and stored as cleaned. The response shows what was stored.
+        - **Display name:** one line, 1 to 50 characters. Leading and trailing white space is removed.
+        - **Bio:** up to 150 characters, line breaks included (each is one `\n`; `\r\n` and `\r` become `\n`).
+        - A **character** is an extended grapheme cluster, what a person sees as one: an emoji is one
+          character. `maxLength` in the schema is only the safety cap (10 × the limit, in code points).
+
+        `If-Match` is required and must be the `ETag` of the last `GET /api/v1/me` or `PATCH /api/v1/me`
+        response. A value that is not the current `ETag` (including one that is malformed, or `*`) gets
+        `412`; a missing header gets `428`. A change that leaves the profile as it was keeps its `ETag`.
+        A request that passes the checks and changes the profile returns the new `ETag`.
+      parameters:
+        - name: If-Match
+          in: header
+          required: true
+          description: The `ETag` of the profile the client edited, exactly as received.
+          schema:
+            type: string
+          example: '"3"'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/CurrentUserPatch"
+            examples:
+              setBoth:
+                summary: Set the display name and the bio.
+                value:
+                  displayName: Sara K.
+                  bio: |-
+                    Street photography, mostly at dusk.
+                    Tunis 🇹🇳
+              clearBio:
+                summary: Remove the bio and leave the display name as it is.
+                value:
+                  bio: null
+      responses:
+        "200":
+          description: The profile after the update.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
           content:
             application/json:
               schema:
@@ -37,8 +128,20 @@ paths:
                 id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f80
                 username: sara.k
                 email: sara.k@example.com
+                displayName: Sara K.
+                bio: |-
+                  Street photography, mostly at dusk.
+                  Tunis 🇹🇳
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfTokenInvalid"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
@@ -117,6 +220,38 @@ components:
           type: string
           format: email
           description: The email address the user signed up with. It is not verified in v1.
+        displayName:
+          type: string
+          description: The name the user chose to show. Absent until they set one.
+        bio:
+          type: string
+          description: A short text about the user. Absent until they write one.
+    CurrentUserPatch:
+      type: object
+      description: |
+        The JSON Merge Patch of `PATCH /api/v1/me`. Each member is a string, to set the field, or `null`,
+        to remove it. Other members are refused.
+      additionalProperties: false
+      properties:
+        displayName:
+          type: [string, "null"]
+          maxLength: 500
+          description: |
+            The name to show, on one line. At most **50 characters** (extended grapheme clusters, so an
+            emoji is one) after trimming; `maxLength` is the safety cap of 10 × 50 code points
+            ([ADR-0029](https://github.com/JaouadiOussama/pixora/blob/main/docs/decisions/0029-user-entered-text-is-counted-in-grapheme-clusters.md)).
+            Letters of any language, digits, spaces, punctuation and emoji are allowed. `null`, an empty
+            value, or one that is empty after trimming removes the display name.
+          example: Sara K.
+        bio:
+          type: [string, "null"]
+          maxLength: 1500
+          description: |
+            The bio, with line breaks. At most **150 characters** (extended grapheme clusters, so an
+            emoji is one; a line break is one) after cleaning; `maxLength` is the safety cap of 10 × 150
+            code points ([ADR-0029](https://github.com/JaouadiOussama/pixora/blob/main/docs/decisions/0029-user-entered-text-is-counted-in-grapheme-clusters.md)).
+            `null`, an empty value, or one that is empty after trimming removes the bio.
+          example: Street photography, mostly at dusk.
     UserProfile:
       type: object
       description: |
@@ -163,7 +298,37 @@ components:
         traceId:
           type: string
           description: The OpenTelemetry trace id, to find the request in Jaeger.
+        errors:
+          type: array
+          description: On a `400` that comes from invalid fields, one entry per invalid field. Absent otherwise.
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      description: One invalid field of a request.
+      required: [field, code]
+      properties:
+        field:
+          type: string
+          description: The name of the field in the request body.
+        code:
+          type: string
+          description: |
+            A stable, machine-readable code in UPPER_SNAKE_CASE; clients choose their message from it and must
+            accept codes they don't know yet. The codes are listed in
+            [problem-types.md](https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed).
+        message:
+          type: string
+          description: A human-readable explanation, for logs. Clients choose their message from `code`.
   headers:
+    ETag:
+      description: |
+        The version of the profile, opaque: clients send it back unchanged in `If-Match` and never build
+        or compare it.
+      required: true
+      schema:
+        type: string
+      example: '"3"'
     RetryAfter:
       description: Seconds to wait before retrying.
       required: true
@@ -184,6 +349,99 @@ components:
             detail: Sign in to use this endpoint.
             instance: /api/v1/me
             code: UNAUTHENTICATED
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    ValidationFailed:
+      description: |
+        The body is not a valid patch. `errors` lists each invalid field with its `code`; nothing is saved.
+        The codes are in the [problem catalog](https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            displayNameTooLong:
+              summary: The display name has more than 50 characters.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed
+                title: Validation failed
+                status: 400
+                detail: One or more fields are invalid.
+                instance: /api/v1/me
+                code: VALIDATION_FAILED
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                errors:
+                  - field: displayName
+                    code: TOO_LONG
+                    message: The display name can be at most 50 characters.
+            bioInvalidCharacters:
+              summary: The bio has a character that is not allowed (here, a bidi override).
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed
+                title: Validation failed
+                status: 400
+                detail: One or more fields are invalid.
+                instance: /api/v1/me
+                code: VALIDATION_FAILED
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                errors:
+                  - field: bio
+                    code: INVALID_CHARACTERS
+                    message: The bio contains characters that are not allowed.
+            unknownMember:
+              summary: The body names a member that can't be changed here.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed
+                title: Validation failed
+                status: 400
+                detail: One or more fields are invalid.
+                instance: /api/v1/me
+                code: VALIDATION_FAILED
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                errors:
+                  - field: username
+                    code: UNKNOWN_FIELD
+                    message: This field can't be changed here.
+    CsrfTokenInvalid:
+      description: The gateway refused the write because the CSRF token is missing or invalid; the request never reached the service.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#csrf-token-invalid
+            title: CSRF token missing or invalid
+            status: 403
+            detail: The X-XSRF-TOKEN header is missing or doesn't match the XSRF-TOKEN cookie.
+            instance: /api/v1/me
+            code: CSRF_TOKEN_INVALID
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    PreconditionFailed:
+      description: The `If-Match` value is not the current `ETag`, for example because the profile was edited in another tab. Nothing is saved; the client reads the profile again.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Precondition Failed
+            status: 412
+            detail: The profile changed since you read it.
+            instance: /api/v1/me
+            code: PRECONDITION_FAILED
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    PreconditionRequired:
+      description: The request has no `If-Match` header.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Precondition Required
+            status: 428
+            detail: Send the ETag of the profile in the If-Match header.
+            instance: /api/v1/me
+            code: PRECONDITION_REQUIRED
             traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     ProfileNotFound:
       description: No account has this username. The body says nothing else about any user.
