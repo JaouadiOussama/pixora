@@ -1,7 +1,7 @@
 ---
 name: DBA
 description: Reviews every Pixora database migration and data-access change, and advises engineers on schema design when asked.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 thinking: high
 runtime: multica-reviewer
 skills:

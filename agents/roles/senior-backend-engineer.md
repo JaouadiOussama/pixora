@@ -1,7 +1,7 @@
 ---
 name: Senior Backend Engineer
 description: Takes over a single backend sub-issue after two failed review rounds and brings it to an approved PR, or escalates it to the owner.
-model: claude-opus-5-5
+model: claude-opus-5-6
 thinking: high
 runtime: multica-agent
 skills:

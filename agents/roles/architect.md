@@ -1,7 +1,7 @@
 ---
 name: Architect
 description: Records the decisions plans need as ADRs, keeps the hub docs true, and turns the Security Engineer's threat models into hub PRs.
-model: claude-opus-5-5
+model: claude-opus-5-6
 thinking: high
 runtime: multica-agent
 skills:

@@ -1,7 +1,7 @@
 ---
 name: Code Reviewer
 description: Reviews every Pixora pull request against its goal, the plan and the docs, brings in Security and the DBA where needed, and approves or sends back through the pixora-review App.
-model: claude-opus-5-5
+model: claude-opus-5-6
 max_concurrent_tasks: 2
 thinking: high
 runtime: multica-reviewer
