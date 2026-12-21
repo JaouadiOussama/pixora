@@ -55,6 +55,9 @@ jobs:
             echo "KEYCLOAK_ADMIN_USER=admin"
             echo "KEYCLOAK_ADMIN_PASSWORD=$admin_password"
             echo "PIXORA_BFF_SECRET=$(secret)"
+            echo "S3_ADMIN_SECRET_KEY=$(secret)"
+            echo "S3_USER_SERVICE_SECRET_KEY=$(secret)"
+            echo "S3_GATEWAY_SECRET_KEY=$(secret)"
           } > .env
           echo "KEYCLOAK_ADMIN_PASSWORD=$admin_password" >> "$GITHUB_ENV"
 
