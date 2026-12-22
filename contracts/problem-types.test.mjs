@@ -84,3 +84,20 @@ test("shouldListThePhotoUploadFieldCodes", async () => {
     assert.ok(fieldCodes.includes(code), `the table lists ${code}`);
   }
 });
+
+test("shouldListTheSetPhotoProblemsWithTheirStatus", async () => {
+  const entries = await readCatalog();
+  const statuses = Object.fromEntries(
+    entries.map(({ code, status }) => [code, status]),
+  );
+  for (const [code, status] of [
+    ["PHOTO_UNSUPPORTED", 400],
+    ["PHOTO_CROP_INVALID", 400],
+    ["UPLOAD_FILE_MISSING", 400],
+    ["UPLOAD_FILE_TOO_LARGE", 400],
+    ["UPLOAD_NOT_FOUND", 404],
+    ["UPLOAD_EXPIRED", 409],
+  ]) {
+    assert.equal(statuses[code], status, code);
+  }
+});

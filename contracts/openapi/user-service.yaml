@@ -27,6 +27,7 @@ paths:
         Returns the profile of the signed-in user. The first call after sign-up creates the profile
         (authentication.md section 5), so it never answers 404 for a signed-in user. The response
         carries an `ETag`: send it back as `If-Match` in `PATCH /api/v1/me` (conventions 4.6).
+        Setting or removing the profile photo changes the `ETag` too.
       responses:
         "200":
           description: The signed-in user's profile.
@@ -39,7 +40,7 @@ paths:
                 $ref: "#/components/schemas/CurrentUser"
               examples:
                 complete:
-                  summary: A user who has set a display name and a bio.
+                  summary: A user who has set a display name, a bio and a photo.
                   value:
                     id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f80
                     username: sara.k
@@ -48,6 +49,9 @@ paths:
                     bio: |-
                       Street photography, mostly at dusk.
                       Tunis 🇹🇳
+                    photo:
+                      url: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d/400.jpg
+                      smallUrl: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d/128.jpg
                 neverEdited:
                   summary: A user who has never edited the profile, so the optional fields are absent.
                   value:
@@ -84,10 +88,11 @@ paths:
         - A **character** is an extended grapheme cluster, what a person sees as one: an emoji is one
           character. `maxLength` in the schema is only the safety cap (10 × the limit, in code points).
 
-        `If-Match` is required and must be the `ETag` of the last `GET /api/v1/me` or `PATCH /api/v1/me`
-        response. A value that is not the current `ETag`, including a malformed one, gets `412`. A missing
-        header, or `*` (which carries no version), gets `428`. A change that leaves the profile as it was keeps its `ETag`.
-        A request that passes the checks and changes the profile returns the new `ETag`.
+        `If-Match` is required and must be the `ETag` of the last `GET /api/v1/me`, `PATCH /api/v1/me` or
+        `PUT /api/v1/me/photo` response; setting or removing the photo changes it. A value that is not the
+        current `ETag`, including a malformed one, gets `412`. A missing header, or `*` (which carries no
+        version), gets `428`. A change that leaves the profile as it was keeps its `ETag`. A request that
+        passes the checks and changes the profile returns the new `ETag`.
 
         The checks run in this order, and the first one that fails answers: the session (`401`), the
         content type (`415`), a body that cannot be read (`400` `BAD_REQUEST`), the `If-Match` header
@@ -149,6 +154,103 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "428":
           $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/me/photo:
+    put:
+      operationId: setProfilePhoto
+      tags: [Users]
+      summary: Set the signed-in user's profile photo
+      description: |
+        The last step of changing the profile photo
+        ([ADR-0030](https://github.com/JaouadiOussama/pixora/blob/main/docs/decisions/0030-profile-photos.md)):
+        after the file was sent to the presigned URL, the client sends the `uploadId` and the square the
+        user picked. The service checks the content of the file, keeps only that square, turns it upright,
+        removes all metadata and makes a 400 and a 128 pixel JPEG. They replace any earlier photo. A
+        request that fails leaves the old photo.
+
+        `crop` is in integer pixels of the **upright** image (after EXIF orientation, which browsers apply
+        by default), with the origin at the top left.
+
+        An upload can be saved for **30 minutes**, once. If the upload is already the current photo, the
+        answer is `200` with the current profile, whatever the `crop`: a new `crop` is not applied. So the
+        same save can safely be sent again, and cropping again needs a new upload.
+
+        There is no `If-Match`: the photo is replaced as a whole, and the last save wins. The save does
+        change the `ETag` of `GET /api/v1/me`, so a `PATCH /api/v1/me` sent with an older one gets `412`.
+
+        The checks run in this order: the session (`401`), the content type (`415`), the body (`400`
+        `BAD_REQUEST`, then `VALIDATION_FAILED`), the upload (`404`, `409`), a free processing slot
+        (`503`), then the file and the crop (`400`). Once processing has started, a save that is refused or
+        fails **uses up the upload**, so the client requests a new one. A `503` because processing is busy
+        does not: send the same request again after `Retry-After`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoSaveRequest"
+            example:
+              uploadId: 01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d
+              crop:
+                x: 420
+                "y": 80
+                size: 2160
+      responses:
+        "200":
+          description: The profile with its new photo.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentUser"
+              example:
+                id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f80
+                username: sara.k
+                email: sara.k@example.com
+                displayName: Sara K.
+                photo:
+                  url: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d/400.jpg
+                  smallUrl: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d/128.jpg
+        "400":
+          $ref: "#/components/responses/PhotoSaveInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfTokenInvalid"
+        "404":
+          $ref: "#/components/responses/UploadNotFound"
+        "409":
+          $ref: "#/components/responses/UploadExpired"
+        "415":
+          $ref: "#/components/responses/JsonRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/PhotoSaveUnavailable"
+    delete:
+      operationId: removeProfilePhoto
+      tags: [Users]
+      summary: Remove the signed-in user's profile photo
+      description: |
+        Afterwards the profile has no `photo`, for everyone. A user with no photo gets `204` too, so the
+        request is safe to repeat. There is no `If-Match`. Removing a photo changes the `ETag` of
+        `GET /api/v1/me`: read the profile again before a `PATCH`.
+      responses:
+        "204":
+          description: The user has no profile photo.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfTokenInvalid"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
@@ -233,12 +335,15 @@ paths:
                 $ref: "#/components/schemas/UserProfile"
               examples:
                 complete:
-                  summary: A profile with a display name and a bio.
+                  summary: A profile with a display name, a bio and a photo.
                   value:
                     id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f80
                     username: sara.k
                     displayName: Sara K.
                     bio: Street photography, mostly at dusk.
+                    photo:
+                      url: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d/400.jpg
+                      smallUrl: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d/128.jpg
                 neverEdited:
                   summary: A profile its owner has never edited, so the optional fields are absent.
                   value:
@@ -283,6 +388,8 @@ components:
         bio:
           type: string
           description: A short text about the user. Absent until they write one.
+        photo:
+          $ref: "#/components/schemas/Photo"
     CurrentUserPatch:
       type: object
       description: |
@@ -309,6 +416,53 @@ components:
             code points ([ADR-0029](https://github.com/JaouadiOussama/pixora/blob/main/docs/decisions/0029-user-entered-text-is-counted-in-grapheme-clusters.md)).
             `null`, an empty value, or one that is empty after trimming removes the bio.
           example: Street photography, mostly at dusk.
+    Photo:
+      type: object
+      description: |
+        The profile photo: square, upright and without metadata. Absent from a profile when the user has
+        none. The URLs are relative to the app origin; use them as given and never build them. A new
+        photo has new URLs.
+      required: [url, smallUrl]
+      properties:
+        url:
+          type: string
+          format: uri-reference
+          description: The photo at 400 × 400 pixels.
+        smallUrl:
+          type: string
+          format: uri-reference
+          description: The photo at 128 × 128 pixels.
+    PhotoSaveRequest:
+      type: object
+      required: [uploadId, crop]
+      additionalProperties: false
+      properties:
+        uploadId:
+          type: string
+          format: uuid
+          description: The `uploadId` of `POST /api/v1/me/photo/uploads`.
+        crop:
+          $ref: "#/components/schemas/PhotoCrop"
+    PhotoCrop:
+      type: object
+      description: |
+        The square to keep, in pixels of the upright image, origin at the top left. A square that doesn't
+        fit in the image, a value under its minimum included, gets `PHOTO_CROP_INVALID`.
+      required: [x, "y", size]
+      additionalProperties: false
+      properties:
+        x:
+          type: integer
+          minimum: 0
+          description: The left edge of the square.
+        "y":
+          type: integer
+          minimum: 0
+          description: The top edge of the square.
+        size:
+          type: integer
+          minimum: 1
+          description: The width and height of the square.
     PhotoUploadRequest:
       type: object
       description: The photo file the client is about to upload.
@@ -356,6 +510,8 @@ components:
         bio:
           type: string
           description: A short text about the user. Absent until they write one.
+        photo:
+          $ref: "#/components/schemas/Photo"
     Problem:
       type: object
       description: An RFC 9457 problem with Pixora's extensions (conventions section 4.5).
@@ -394,7 +550,7 @@ components:
       properties:
         field:
           type: string
-          description: The name of the field in the request body.
+          description: The path of the field in the request body, with dots for nested fields (`crop.size`).
         code:
           type: string
           description: |
@@ -580,6 +736,150 @@ components:
             instance: /api/v1/me/photo/uploads
             code: RATE_LIMITED
             traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    PhotoSaveInvalid:
+      description: |
+        The photo is not changed. The file or the crop is refused (one `code` each, in the
+        [problem catalog](https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md)),
+        a field is invalid (`VALIDATION_FAILED`, with `errors`), or the body is not a JSON object
+        (`BAD_REQUEST`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            unsupportedPhoto:
+              summary: The file is not a JPEG, PNG or WebP photo.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#photo-unsupported
+                title: Unsupported photo
+                status: 400
+                detail: The file is not a JPEG, PNG or WebP photo that can be read.
+                instance: /api/v1/me/photo
+                code: PHOTO_UNSUPPORTED
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            cropOutside:
+              summary: The square goes past the edge of the photo.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#photo-crop-invalid
+                title: Invalid crop
+                status: 400
+                detail: The square doesn't fit in the photo.
+                instance: /api/v1/me/photo
+                code: PHOTO_CROP_INVALID
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            fileMissing:
+              summary: Nothing was sent to the presigned URL.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#upload-file-missing
+                title: No file uploaded
+                status: 400
+                detail: No file was uploaded for this upload.
+                instance: /api/v1/me/photo
+                code: UPLOAD_FILE_MISSING
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            fileTooLarge:
+              summary: The uploaded file is over 10 MB.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#upload-file-too-large
+                title: File too large
+                status: 400
+                detail: The file can be at most 10 MB.
+                instance: /api/v1/me/photo
+                code: UPLOAD_FILE_TOO_LARGE
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            invalidField:
+              summary: A crop value is not an integer.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed
+                title: Validation failed
+                status: 400
+                detail: One or more fields are invalid.
+                instance: /api/v1/me/photo
+                code: VALIDATION_FAILED
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                errors:
+                  - field: crop.size
+                    code: INVALID_TYPE
+                    message: The size must be an integer.
+            notAnObject:
+              summary: The body is not JSON, or is JSON that is not an object.
+              value:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: The body must be a JSON object.
+                instance: /api/v1/me/photo
+                code: BAD_REQUEST
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    UploadNotFound:
+      description: The caller has no upload with this `uploadId`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            notFound:
+              summary: Unknown, someone else's, or cleaned up.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#upload-not-found
+                title: Upload not found
+                status: 404
+                detail: You have no upload with this id.
+                instance: /api/v1/me/photo
+                code: UPLOAD_NOT_FOUND
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    UploadExpired:
+      description: The upload expired or was already used.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            expired:
+              summary: Requested 30 minutes ago or more, or already used.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#upload-expired
+                title: Upload expired
+                status: 409
+                detail: This upload expired or was already used.
+                instance: /api/v1/me/photo
+                code: UPLOAD_EXPIRED
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    PhotoSaveUnavailable:
+      description: |
+        Another photo is being processed (with `Retry-After`; the upload can still be saved), or a
+        dependency of the service is unavailable.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying, sent when processing is busy.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            busy:
+              summary: Processing is busy.
+              value:
+                type: about:blank
+                title: Service Unavailable
+                status: 503
+                detail: Another photo is being processed, retry shortly.
+                instance: /api/v1/me/photo
+                code: SERVICE_UNAVAILABLE
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            dependencyDown:
+              summary: A dependency is unavailable.
+              value:
+                type: about:blank
+                title: Service Unavailable
+                status: 503
+                detail: The photo could not be saved.
+                instance: /api/v1/me/photo
+                code: SERVICE_UNAVAILABLE
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     CsrfTokenInvalid:
       description: The gateway refused the write because the CSRF token is missing or invalid; the request never reached the service.
       content:

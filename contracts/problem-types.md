@@ -36,14 +36,14 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
 
 **What the client does:** Show the message for each field's `code` under that field and keep what the user typed. A client accepts codes it doesn't know yet (it shows a generic message for the field).
 
-| Field `code`         | When                                                                                                                                                                                                                                         |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TOO_LONG`           | A text has more grapheme clusters than its limit, or more code points than the safety cap ([ADR-0029](../docs/decisions/0029-user-entered-text-is-counted-in-grapheme-clusters.md) step 6).                                                  |
-| `INVALID_CHARACTERS` | A text has a character that is not allowed: a control character (other than `\n` in a multi-line field; a single-line field allows none), U+2028, U+2029, a bidi embedding, override or isolate, or an unpaired surrogate (ADR-0029 step 4). |
-| `INVALID_TYPE`       | A value is not of the expected type, for example a number where a string or `null` is expected, or a required value is missing or `null`. Also a photo `size` that is not a positive integer (`POST /api/v1/me/photo/uploads`).              |
-| `UNKNOWN_FIELD`      | The body has a member the operation doesn't accept, for example `username` in `PATCH /api/v1/me`. `field` is the member's name.                                                                                                              |
-| `UNSUPPORTED_TYPE`   | The declared content type of a photo is not `image/jpeg`, `image/png` or `image/webp` (`POST /api/v1/me/photo/uploads`).                                                                                                                     |
-| `TOO_LARGE`          | The declared size of a photo is over 10 MB, 10 × 1024 × 1024 bytes (`POST /api/v1/me/photo/uploads`).                                                                                                                                        |
+| Field `code`         | When                                                                                                                                                                                                                                                                                                                                    |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TOO_LONG`           | A text has more grapheme clusters than its limit, or more code points than the safety cap ([ADR-0029](../docs/decisions/0029-user-entered-text-is-counted-in-grapheme-clusters.md) step 6).                                                                                                                                             |
+| `INVALID_CHARACTERS` | A text has a character that is not allowed: a control character (other than `\n` in a multi-line field; a single-line field allows none), U+2028, U+2029, a bidi embedding, override or isolate, or an unpaired surrogate (ADR-0029 step 4).                                                                                            |
+| `INVALID_TYPE`       | A value is not of the expected type, for example a number where a string or `null` is expected, or a required value is missing or `null`. Also a photo `size` that is not a positive integer (`POST /api/v1/me/photo/uploads`), and an `uploadId` that is not a UUID or a `crop` value that is not an integer (`PUT /api/v1/me/photo`). |
+| `UNKNOWN_FIELD`      | The body has a member the operation doesn't accept, for example `username` in `PATCH /api/v1/me`. `field` is the member's path, with dots for nested fields (`crop.depth` for a `depth` inside `crop`).                                                                                                                                 |
+| `UNSUPPORTED_TYPE`   | The declared content type of a photo is not `image/jpeg`, `image/png` or `image/webp` (`POST /api/v1/me/photo/uploads`).                                                                                                                                                                                                                |
+| `TOO_LARGE`          | The declared size of a photo is over 10 MB, 10 × 1024 × 1024 bytes (`POST /api/v1/me/photo/uploads`).                                                                                                                                                                                                                                   |
 
 ```json
 {
@@ -61,5 +61,137 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
       "message": "The display name can be at most 50 characters."
     }
   ]
+}
+```
+
+## photo-unsupported
+
+**Code:** `PHOTO_UNSUPPORTED`
+**Status:** 400
+**Title:** Unsupported photo
+
+**When:** `PUT /api/v1/me/photo`. The content of the file is not a JPEG, PNG or WebP photo, can't be decoded, or has more than 50 megapixels. The file name and the declared content type don't count.
+
+**What the client does:** Keep the current photo and show "Choose a JPEG, PNG or WebP photo." This upload is used up.
+
+```json
+{
+  "type": "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#photo-unsupported",
+  "title": "Unsupported photo",
+  "status": 400,
+  "detail": "The file is not a JPEG, PNG or WebP photo that can be read.",
+  "instance": "/api/v1/me/photo",
+  "code": "PHOTO_UNSUPPORTED",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+## photo-crop-invalid
+
+**Code:** `PHOTO_CROP_INVALID`
+**Status:** 400
+**Title:** Invalid crop
+
+**When:** `PUT /api/v1/me/photo`. The square doesn't fit in the upright image (after EXIF orientation): `x` or `y` is negative, `size` is under 1, or `x + size` or `y + size` goes past the edge.
+
+**What the client does:** Keep the current photo, show "Your photo could not be saved. Try again." and start a new upload: this one is used up.
+
+```json
+{
+  "type": "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#photo-crop-invalid",
+  "title": "Invalid crop",
+  "status": 400,
+  "detail": "The square doesn't fit in the photo.",
+  "instance": "/api/v1/me/photo",
+  "code": "PHOTO_CROP_INVALID",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+## upload-file-missing
+
+**Code:** `UPLOAD_FILE_MISSING`
+**Status:** 400
+**Title:** No file uploaded
+
+**When:** `PUT /api/v1/me/photo`. Nothing was uploaded to the presigned URL of this `uploadId`.
+
+**What the client does:** Keep the current photo, show "Your photo could not be saved. Try again." and start a new upload: this one is used up.
+
+```json
+{
+  "type": "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#upload-file-missing",
+  "title": "No file uploaded",
+  "status": 400,
+  "detail": "No file was uploaded for this upload.",
+  "instance": "/api/v1/me/photo",
+  "code": "UPLOAD_FILE_MISSING",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+## upload-file-too-large
+
+**Code:** `UPLOAD_FILE_TOO_LARGE`
+**Status:** 400
+**Title:** File too large
+
+**When:** `PUT /api/v1/me/photo`. The uploaded file is over 10 MB (10 × 1024 × 1024 bytes).
+
+**What the client does:** Keep the current photo and show "The photo must be 10 MB or smaller." This upload is used up.
+
+```json
+{
+  "type": "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#upload-file-too-large",
+  "title": "File too large",
+  "status": 400,
+  "detail": "The file can be at most 10 MB.",
+  "instance": "/api/v1/me/photo",
+  "code": "UPLOAD_FILE_TOO_LARGE",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+## upload-not-found
+
+**Code:** `UPLOAD_NOT_FOUND`
+**Status:** 404
+**Title:** Upload not found
+
+**When:** `PUT /api/v1/me/photo`. No upload of the caller has this `uploadId`: it is unknown, it is someone else's, or it was cleaned up (from an hour after the request).
+
+**What the client does:** Keep the current photo, show "Your photo could not be saved. Try again." and start a new upload.
+
+```json
+{
+  "type": "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#upload-not-found",
+  "title": "Upload not found",
+  "status": 404,
+  "detail": "You have no upload with this id.",
+  "instance": "/api/v1/me/photo",
+  "code": "UPLOAD_NOT_FOUND",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+## upload-expired
+
+**Code:** `UPLOAD_EXPIRED`
+**Status:** 409
+**Title:** Upload expired
+
+**When:** `PUT /api/v1/me/photo`. The upload was requested 30 minutes ago or more, or was already used. An upload that is already the current photo is not refused: the answer is `200` with the current profile, whatever the `crop`, and a new `crop` is not applied. To crop again, request a new upload.
+
+**What the client does:** Keep the current photo, show "Your photo could not be saved. Try again." and start a new upload.
+
+```json
+{
+  "type": "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#upload-expired",
+  "title": "Upload expired",
+  "status": 409,
+  "detail": "This upload expired or was already used.",
+  "instance": "/api/v1/me/photo",
+  "code": "UPLOAD_EXPIRED",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
 }
 ```
