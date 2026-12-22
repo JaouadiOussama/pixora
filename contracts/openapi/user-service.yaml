@@ -155,6 +155,56 @@ paths:
           $ref: "#/components/responses/InternalServerError"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/me/photo/uploads:
+    post:
+      operationId: createProfilePhotoUpload
+      tags: [Users]
+      summary: Request an upload for a new profile photo
+      description: |
+        The first step of changing the profile photo
+        ([ADR-0030](https://github.com/JaouadiOussama/pixora/blob/main/docs/decisions/0030-profile-photos.md)).
+        The client declares the file it wants to upload and gets a presigned URL. It then sends the file
+        with a `PUT` to that URL, straight to object storage, within **5 minutes**. The content type and
+        the length are signed, so the `PUT` must send exactly the declared `contentType` and `size`.
+        The URL needs no session cookie or CSRF token. An upload can be used for **30 minutes**, once.
+
+        This does not change the profile. The declared values are only a first check: the content of
+        the file is checked when the photo is saved.
+
+        A user gets at most **10 uploads in any hour**. Only a request answered with `200` counts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoUploadRequest"
+            example:
+              contentType: image/jpeg
+              size: 2483027
+      responses:
+        "200":
+          description: The upload to send the file to.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoUpload"
+              example:
+                uploadId: 01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d
+                url: https://storage.example.com/uploads/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=5d41402abc4b2a76b9719d911017c592
+        "400":
+          $ref: "#/components/responses/PhotoUploadInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfTokenInvalid"
+        "415":
+          $ref: "#/components/responses/JsonRequired"
+        "429":
+          $ref: "#/components/responses/PhotoUploadLimitReached"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/users/{username}:
     get:
       operationId: getUserProfile
@@ -259,6 +309,33 @@ components:
             code points ([ADR-0029](https://github.com/JaouadiOussama/pixora/blob/main/docs/decisions/0029-user-entered-text-is-counted-in-grapheme-clusters.md)).
             `null`, an empty value, or one that is empty after trimming removes the bio.
           example: Street photography, mostly at dusk.
+    PhotoUploadRequest:
+      type: object
+      description: The photo file the client is about to upload.
+      required: [contentType, size]
+      additionalProperties: false
+      properties:
+        contentType:
+          type: string
+          description: The media type of the file, one of `image/jpeg`, `image/png` or `image/webp`.
+          example: image/jpeg
+        size:
+          type: integer
+          minimum: 1
+          description: The exact size of the file in bytes, at most 10 MB (10485760 bytes).
+          example: 2483027
+    PhotoUpload:
+      type: object
+      required: [uploadId, url]
+      properties:
+        uploadId:
+          type: string
+          format: uuid
+          description: Identifies the upload when the photo is saved. Treat it as an opaque string.
+        url:
+          type: string
+          format: uri
+          description: The presigned URL to `PUT` the file to. Use it as given and keep it out of logs.
     UserProfile:
       type: object
       description: |
@@ -422,6 +499,87 @@ components:
                 instance: /api/v1/me
                 code: BAD_REQUEST
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    PhotoUploadInvalid:
+      description: |
+        No upload is created. Either a field is invalid (`VALIDATION_FAILED`, one entry in `errors` per
+        field, see the [problem catalog](https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed)),
+        or the body is not a JSON object (`BAD_REQUEST`, no `errors`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            unsupportedType:
+              summary: The file is a GIF.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed
+                title: Validation failed
+                status: 400
+                detail: One or more fields are invalid.
+                instance: /api/v1/me/photo/uploads
+                code: VALIDATION_FAILED
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                errors:
+                  - field: contentType
+                    code: UNSUPPORTED_TYPE
+                    message: The photo must be a JPEG, PNG or WebP image.
+            tooLarge:
+              summary: The file is over 10 MB.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed
+                title: Validation failed
+                status: 400
+                detail: One or more fields are invalid.
+                instance: /api/v1/me/photo/uploads
+                code: VALIDATION_FAILED
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                errors:
+                  - field: size
+                    code: TOO_LARGE
+                    message: The photo can be at most 10 MB.
+            notAnObject:
+              summary: The body is not JSON, or is JSON that is not an object.
+              value:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: The body must be a JSON object.
+                instance: /api/v1/me/photo/uploads
+                code: BAD_REQUEST
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    JsonRequired:
+      description: The `Content-Type` is not `application/json`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Unsupported Media Type
+            status: 415
+            detail: Send the body as application/json.
+            instance: /api/v1/me/photo/uploads
+            code: UNSUPPORTED_MEDIA_TYPE
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    PhotoUploadLimitReached:
+      description: |
+        The caller already got 10 uploads in the last hour, or is rate limited by the gateway.
+        `Retry-After` says when to try again.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            detail: Too many photo uploads, retry later.
+            instance: /api/v1/me/photo/uploads
+            code: RATE_LIMITED
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     CsrfTokenInvalid:
       description: The gateway refused the write because the CSRF token is missing or invalid; the request never reached the service.
       content:

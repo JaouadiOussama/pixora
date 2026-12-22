@@ -40,8 +40,10 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TOO_LONG`           | A text has more grapheme clusters than its limit, or more code points than the safety cap ([ADR-0029](../docs/decisions/0029-user-entered-text-is-counted-in-grapheme-clusters.md) step 6).                                                  |
 | `INVALID_CHARACTERS` | A text has a character that is not allowed: a control character (other than `\n` in a multi-line field; a single-line field allows none), U+2028, U+2029, a bidi embedding, override or isolate, or an unpaired surrogate (ADR-0029 step 4). |
-| `INVALID_TYPE`       | A value has the wrong JSON type, for example a number where a string or `null` is expected.                                                                                                                                                  |
+| `INVALID_TYPE`       | A value is not of the expected type, for example a number where a string or `null` is expected, or a required value is missing or `null`. Also a photo `size` that is not a positive integer (`POST /api/v1/me/photo/uploads`).              |
 | `UNKNOWN_FIELD`      | The body has a member the operation doesn't accept, for example `username` in `PATCH /api/v1/me`. `field` is the member's name.                                                                                                              |
+| `UNSUPPORTED_TYPE`   | The declared content type of a photo is not `image/jpeg`, `image/png` or `image/webp` (`POST /api/v1/me/photo/uploads`).                                                                                                                     |
+| `TOO_LARGE`          | The declared size of a photo is over 10 MB, 10 × 1024 × 1024 bytes (`POST /api/v1/me/photo/uploads`).                                                                                                                                        |
 
 ```json
 {
