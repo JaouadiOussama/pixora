@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@stoplight/spectral-cli": "6.17.1",
+    "mermaid": "12.3.0",
     "prettier": "3.9.10",
     "puppeteer-core": "25.16.0"
   }

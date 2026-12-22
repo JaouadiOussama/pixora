@@ -2,18 +2,19 @@
 // Usage: npm run lint:diagrams
 //
 // It uses the official Mermaid library in the Chrome already installed (the dev laptop and GitHub's
-// Ubuntu runners both have one), so nothing heavy is installed. Mermaid is loaded from jsDelivr at a
-// pinned version with a Subresource Integrity hash: the browser refuses the file if it was altered.
-// To upgrade, change MERMAID_VERSION and MERMAID_SRI together (sha384 of dist/mermaid.min.js).
+// Ubuntu runners both have one), so no browser is downloaded. Mermaid is loaded from node_modules,
+// so the check needs no CDN and `npm ci` verifies the package against the lockfile.
 // Chrome: CHROME_PATH, or /usr/bin/google-chrome.
 
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import mermaidPackage from "mermaid/package.json" with { type: "json" };
 import puppeteer from "puppeteer-core";
 
-const MERMAID_VERSION = "12.3.0";
-const MERMAID_SRI =
-  "sha384-HHW54r639fK42Ip0coGF3mz8oSiGn0eEoWNTLs75X7H63pLSDBa0Tqs0RwGmLlXE";
+const MERMAID_SCRIPT = fileURLToPath(
+  import.meta.resolve("mermaid/dist/mermaid.min.js"),
+);
 
 const root = process.cwd();
 const skippedDirs = new Set(["node_modules", ".git"]);
@@ -56,20 +57,11 @@ let checked = 0;
 const failures = [];
 try {
   const page = await browser.newPage();
-  await page.setContent(
-    `<!doctype html><html><body>
-      <script src="https://cdn.jsdelivr.net/npm/mermaid@${MERMAID_VERSION}/dist/mermaid.min.js"
-              integrity="${MERMAID_SRI}" crossorigin="anonymous"></script>
-    </body></html>`,
-    { waitUntil: "load" },
-  );
+  await page.addScriptTag({ path: MERMAID_SCRIPT });
   const loaded = await page.evaluate(
     () => typeof window.mermaid !== "undefined",
   );
-  if (!loaded)
-    throw new Error(
-      `Mermaid ${MERMAID_VERSION} didn't load (network, or the SRI hash doesn't match).`,
-    );
+  if (!loaded) throw new Error(`Mermaid didn't load from ${MERMAID_SCRIPT}.`);
   await page.evaluate(() => window.mermaid.initialize({ startOnLoad: false }));
 
   for (const file of await markdownFiles(root)) {
@@ -103,4 +95,6 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(`  ${failure}`);
   process.exit(1);
 }
-console.log(`All ${checked} diagrams render (Mermaid ${MERMAID_VERSION}).`);
+console.log(
+  `All ${checked} diagrams render (Mermaid ${mermaidPackage.version}).`,
+);
