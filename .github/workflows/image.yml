@@ -34,9 +34,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Image name
+      - name: Image name and date
         id: name
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -47,6 +49,8 @@ jobs:
           context: ${{ inputs.context }}
           platforms: linux/amd64
           load: true
+          # A new value each day reruns the Dockerfile's package upgrades instead of reusing the cached layer (docs/ci.md).
+          build-args: PKG_REFRESH=${{ steps.name.outputs.date }}
           tags: ${{ steps.name.outputs.image }}:scan
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -83,6 +87,7 @@ jobs:
           context: ${{ inputs.context }}
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: PKG_REFRESH=${{ steps.name.outputs.date }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           provenance: mode=max

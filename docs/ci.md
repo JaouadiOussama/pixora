@@ -17,6 +17,8 @@ The checks are **reusable workflows** in this hub's `.github/workflows/`. Each r
 
 The hub itself runs `docs.yml` (formatting, links, diagrams, workflow lint, and the Spectral contract lint and ruleset tests, the same as `npm run check`) and `pr.yml` (the PR checks). It also runs `e2e.yml`: the Playwright tests in `e2e/` against the dev Compose stack, built from the `:main` images, on every hub PR, nightly and on demand ([e2e/README.md](../e2e/README.md)). A failed run keeps the report and traces as an artifact.
 
+**Package upgrades and the build cache.** `image.yml` reuses cached layers, so a `RUN apk upgrade` or `apt-get install --only-upgrade` whose line and base image haven't changed would never run again, and newly published fixes would never arrive. The workflow therefore passes the build argument `PKG_REFRESH`, the current UTC date, to every build. A Dockerfile that upgrades packages declares `ARG PKG_REFRESH` in that stage, just before its first upgrade step: the first build of each day reruns that step and the ones after it, on amd64 and arm64, while the layers before it (such as the Maven and npm dependencies) stay cached. Nothing is rebuilt on a day without a build.
+
 **Code scanning** uses GitHub's CodeQL **default setup**, switched on in each repository's settings rather than in a workflow: GitHub picks the languages and keeps the queries current. **Secret scanning with push protection** and **Dependabot** are switched on the same way.
 
 ## 2. The flow
