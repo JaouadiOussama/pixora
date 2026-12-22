@@ -74,3 +74,13 @@ test("shouldListValidationFailedAs400WithItsFieldErrorCodes", async () => {
     );
   }
 });
+
+test("shouldListThePhotoUploadFieldCodes", async () => {
+  const entries = await readCatalog();
+  const { fieldCodes } = entries.find(
+    ({ anchor }) => anchor === "validation-failed",
+  );
+  for (const code of ["UNSUPPORTED_TYPE", "TOO_LARGE"]) {
+    assert.ok(fieldCodes.includes(code), `the table lists ${code}`);
+  }
+});
