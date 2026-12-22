@@ -176,8 +176,9 @@ paths:
         `crop` is in integer pixels of the **upright** image (after EXIF orientation, which browsers apply
         by default), with the origin at the top left.
 
-        An upload can be saved for **30 minutes**, once. The same save sent again after it succeeded gets
-        `200` with the current profile.
+        An upload can be saved for **30 minutes**, once. If the upload is already the current photo, the
+        answer is `200` with the current profile, whatever the `crop`: a new `crop` is not applied. So the
+        same save can safely be sent again, and cropping again needs a new upload.
 
         There is no `If-Match`: the photo is replaced as a whole, and the last save wins. The save does
         change the `ETag` of `GET /api/v1/me`, so a `PATCH /api/v1/me` sent with an older one gets `412`.
@@ -549,7 +550,7 @@ components:
       properties:
         field:
           type: string
-          description: The name of the field in the request body.
+          description: The path of the field in the request body, with dots for nested fields (`crop.size`).
         code:
           type: string
           description: |

@@ -41,7 +41,7 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
 | `TOO_LONG`           | A text has more grapheme clusters than its limit, or more code points than the safety cap ([ADR-0029](../docs/decisions/0029-user-entered-text-is-counted-in-grapheme-clusters.md) step 6).                                                                                                                                             |
 | `INVALID_CHARACTERS` | A text has a character that is not allowed: a control character (other than `\n` in a multi-line field; a single-line field allows none), U+2028, U+2029, a bidi embedding, override or isolate, or an unpaired surrogate (ADR-0029 step 4).                                                                                            |
 | `INVALID_TYPE`       | A value is not of the expected type, for example a number where a string or `null` is expected, or a required value is missing or `null`. Also a photo `size` that is not a positive integer (`POST /api/v1/me/photo/uploads`), and an `uploadId` that is not a UUID or a `crop` value that is not an integer (`PUT /api/v1/me/photo`). |
-| `UNKNOWN_FIELD`      | The body has a member the operation doesn't accept, for example `username` in `PATCH /api/v1/me`. `field` is the member's name.                                                                                                                                                                                                         |
+| `UNKNOWN_FIELD`      | The body has a member the operation doesn't accept, for example `username` in `PATCH /api/v1/me`. `field` is the member's path, with dots for nested fields (`crop.depth` for a `depth` inside `crop`).                                                                                                                                 |
 | `UNSUPPORTED_TYPE`   | The declared content type of a photo is not `image/jpeg`, `image/png` or `image/webp` (`POST /api/v1/me/photo/uploads`).                                                                                                                                                                                                                |
 | `TOO_LARGE`          | The declared size of a photo is over 10 MB, 10 × 1024 × 1024 bytes (`POST /api/v1/me/photo/uploads`).                                                                                                                                                                                                                                   |
 
@@ -180,7 +180,7 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
 **Status:** 409
 **Title:** Upload expired
 
-**When:** `PUT /api/v1/me/photo`. The upload was requested 30 minutes ago or more, or was already used. Sending the save that made the current photo again is not an error.
+**When:** `PUT /api/v1/me/photo`. The upload was requested 30 minutes ago or more, or was already used. An upload that is already the current photo is not refused: the answer is `200` with the current profile, whatever the `crop`, and a new `crop` is not applied. To crop again, request a new upload.
 
 **What the client does:** Keep the current photo, show "Your photo could not be saved. Try again." and start a new upload.
 
