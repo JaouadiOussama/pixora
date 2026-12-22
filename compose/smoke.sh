@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Starts the dev stack from a clean state with throwaway secrets, checks that the
 # `pixora` realm was imported as written in keycloak/pixora-realm.json and that the object
-# storage takes presigned uploads only, then removes everything. Pass --keep to leave the stack running. Stop the dev stack first:
-# both use the same ports.
+# storage takes presigned uploads only, then removes everything. Pass --keep to leave the stack
+# running. Stop the dev stack first: both use the same ports.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -37,7 +37,7 @@ set -a && . "$envfile" && set +a
 
 compose() { docker compose -p "$project" --env-file "$envfile" "$@"; }
 cleanup() {
-  [ $? -eq 0 ] || compose logs --tail 30 keycloak gateway user-service 2>&1 || true
+  [ $? -eq 0 ] || compose logs --tail 30 seaweedfs s3-init keycloak gateway user-service 2>&1 || true
   rm -f "$jar" "$kc_cookies" "$cookies" "$cookies.headers" "$cookies.page" "$cookies.location" "$cookies".browser.*
   if $keep; then echo "Stack left running (project $project, env file $envfile)"; return; fi
   compose down -v --remove-orphans >/dev/null 2>&1 || true
@@ -293,13 +293,17 @@ check "user-service reads and writes its prefix of both buckets" test \
   "$(s3 PUT user-service media/profiles/smoke) $(s3 GET user-service media/profiles/smoke) $(s3 HEAD user-service uploads/profiles/smoke)" = "200 200 200"
 check "user-service can't write outside profiles/, or list a bucket" test \
   "$(s3 PUT user-service media/posts/smoke) $(s3 PUT user-service uploads/posts/smoke) $(s3 GET user-service uploads)" = "403 403 403"
+check "user-service deletes in its prefix of both buckets" test \
+  "$(s3 PUT user-service uploads/profiles/delete) $(s3 DELETE user-service uploads/profiles/delete) $(s3 PUT user-service media/profiles/delete) $(s3 DELETE user-service media/profiles/delete)" = "200 204 200 204"
+check "user-service can't delete outside profiles/" test \
+  "$(s3 DELETE user-service uploads/posts/smoke) $(s3 DELETE user-service media/posts/smoke)" = "403 403"
 check "the gateway reads media" test "$(s3 GET gateway media/profiles/smoke)" = 200
 check "the gateway can't write or delete media, or read uploads" test \
   "$(s3 PUT gateway media/profiles/smoke) $(s3 DELETE gateway media/profiles/smoke) $(s3 GET gateway uploads/profiles/smoke)" = "403 403 403"
 check "creating the buckets again works and keeps the files" test \
   "$(compose run --rm -T s3-init >/dev/null 2>&1 && s3 GET gateway media/profiles/smoke)" = 200
-check "only the S3 port of the storage answers on the Compose network" test "$(docker run --rm --network "${project}_default" postgres:18.7-alpine \
-  sh -c 'for port in 8333 8080 8888 9333 18888 19333; do nc -z -w 2 seaweedfs $port && echo $port; done' | paste -sd' ')" = 8333
+check "only the S3 HTTP and gRPC ports of the storage answer on the Compose network" test "$(docker run --rm --network "${project}_default" postgres:18.7-alpine \
+  sh -c 'for port in 8333 18333 8080 18080 8888 18888 9333 19333; do nc -z -w 2 seaweedfs $port && echo $port; done' | paste -sd' ')" = "8333 18333"
 for service in user-service gateway; do
   check "$service reaches the storage under the browser's host name" compose exec -T $service bash -c 'exec 3<>/dev/tcp/s3.localhost/8333'
 done

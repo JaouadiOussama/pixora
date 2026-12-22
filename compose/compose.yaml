@@ -76,9 +76,12 @@ services:
       timeout: 3s
       retries: 10
 
-  # S3 API only (ADR-0009). Master, volume and filer ask for no key, so they listen inside the container only.
+  # S3 storage (ADR-0009). Master, volume and filer ask for no key, so they listen inside the container only.
+  # The S3 gRPC port (18333) is open on the Compose network and refuses admin calls from other containers.
+  # That needs a version newer than 4.47: never run 4.47 or older (GHSA-g96f-g546-47xf).
+  # Keep -s3.iam=false (GHSA-25hp-4mw7-9c75).
   seaweedfs:
-    image: chrislusf/seaweedfs:4.59
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
     command:
       - server
       - -dir=/data
@@ -117,7 +120,7 @@ services:
 
   # Creates the two buckets and the upload CORS rule, then exits. Safe to run again.
   s3-init:
-    image: chrislusf/seaweedfs:4.59
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
     depends_on:
       seaweedfs:
         condition: service_healthy
