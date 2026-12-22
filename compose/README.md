@@ -1,6 +1,6 @@
 # Dev Compose stack
 
-PostgreSQL, Redis, Keycloak with the `pixora` realm ([keycloak/pixora-realm.json](../keycloak/pixora-realm.json)) imported, and the gateway, user-service and web app, so login works end to end. It is for development only, with Mailpit to catch the emails Keycloak sends (the password reset link).
+PostgreSQL, Redis, S3 object storage (SeaweedFS), Keycloak with the `pixora` realm ([keycloak/pixora-realm.json](../keycloak/pixora-realm.json)) imported, and the gateway, user-service and web app, so login works end to end. It is for development only, with Mailpit to catch the emails Keycloak sends (the password reset link).
 
 | Service      | Address (loopback only)          | Notes                                                                                                          |
 | ------------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -9,6 +9,7 @@ PostgreSQL, Redis, Keycloak with the `pixora` realm ([keycloak/pixora-realm.json
 | Mailpit      | `http://localhost:8025`          | Inbox of every email Keycloak sends; the API is `/api/v1/messages`; SMTP (1025) is on the Compose network only |
 | PostgreSQL   | `localhost:5432`                 | One server; `init.sh` creates the databases of Keycloak and user-service                                       |
 | Redis        | `localhost:6379`                 | Password from `.env`; the gateway's sessions                                                                   |
+| SeaweedFS    | `http://s3.localhost:8333`       | S3 API only; the browser uploads here with a presigned URL ([below](#object-storage))                          |
 | user-service | none                             | Reached by the gateway only, on the Compose network                                                            |
 | web          | none                             | Reached by the gateway only, on the Compose network                                                            |
 
@@ -35,6 +36,18 @@ USER_SERVICE_IMAGE=pixora-user-service:local docker compose up -d --wait   # als
 ```
 
 All configuration comes from environment variables ([deployment.md](../docs/deployment.md#2-image-workflow-from-stage-2)). To check the 30-minute rule by hand, shorten the gateway's idle timeout: `SESSION_IDLE_TIMEOUT=1m docker compose up -d --wait gateway`.
+
+## Object storage
+
+SeaweedFS gives the S3 API ([ADR-0009](../docs/decisions/0009-s3-api-with-seaweedfs-in-dev.md), [media.md](../docs/media.md#2-buckets)). `s3-init` creates the `uploads` and `media` buckets and lets the app's origin `PUT` to `uploads`, then exits. There is no anonymous access, and each identity has its own secret key in `.env` (a `.env` made before this needs the three `S3_*` lines from `.env.example`):
+
+| Access key     | May                                        | Used by      |
+| -------------- | ------------------------------------------ | ------------ |
+| `admin`        | everything                                 | `s3-init`    |
+| `user-service` | read and write `profiles/` in both buckets | user-service |
+| `gateway`      | read `media`                               | gateway      |
+
+The services get `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_UPLOADS_BUCKET` and `S3_MEDIA_BUCKET` (the gateway has no uploads bucket). The browser and the services use the same host, `s3.localhost:8333`, so a URL user-service presigns works in the browser.
 
 ## Forgot password and Mailpit
 

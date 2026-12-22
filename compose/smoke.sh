@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Starts the dev stack from a clean state with throwaway secrets, checks that the
-# `pixora` realm was imported as written in keycloak/pixora-realm.json, then removes
-# everything. Pass --keep to leave the stack running. Stop the dev stack first:
-# both use the same ports.
+# `pixora` realm was imported as written in keycloak/pixora-realm.json and that the object
+# storage takes presigned uploads only, then removes everything. Pass --keep to leave the stack
+# running. Stop the dev stack first: both use the same ports.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -28,13 +28,16 @@ REDIS_PASSWORD=$(secret)
 KEYCLOAK_ADMIN_USER=admin
 KEYCLOAK_ADMIN_PASSWORD=$(secret)
 PIXORA_BFF_SECRET=$(secret)
+S3_ADMIN_SECRET_KEY=$(secret)
+S3_USER_SERVICE_SECRET_KEY=$(secret)
+S3_GATEWAY_SECRET_KEY=$(secret)
 SESSION_IDLE_TIMEOUT=10s
 ENV
 set -a && . "$envfile" && set +a
 
 compose() { docker compose -p "$project" --env-file "$envfile" "$@"; }
 cleanup() {
-  [ $? -eq 0 ] || compose logs --tail 30 keycloak gateway user-service 2>&1 || true
+  [ $? -eq 0 ] || compose logs --tail 30 seaweedfs s3-init keycloak gateway user-service 2>&1 || true
   rm -f "$jar" "$kc_cookies" "$cookies" "$cookies.headers" "$cookies.page" "$cookies.location" "$cookies".browser.*
   if $keep; then echo "Stack left running (project $project, env file $envfile)"; return; fi
   compose down -v --remove-orphans >/dev/null 2>&1 || true
@@ -238,6 +241,77 @@ check "create-test-user.sh refuses to run without a password" test \
 check "create-test-user.sh creates a verified user" test \
   "$(TEST_USER_PASSWORD=$(secret) ./create-test-user.sh qa.user qa@example.com >/dev/null &&
     api "$admin/users?username=qa.user&exact=true" | jq -c '[.[0].email, .[0].emailVerified]')" = '["qa@example.com",true]'
+
+# Object storage (PIXO-120, ADR-0009's spike, ADR-0030 section 9). Every signed request is a presigned URL,
+# signed here with openssl (SigV4), as user-service will sign the browser's upload.
+s3_host=s3.localhost:8333
+s3_curl() { curl -s --resolve "$s3_host:127.0.0.1" "$@"; } # curl older than 7.85 doesn't resolve *.localhost itself
+hmac() { openssl dgst -sha256 -mac HMAC -macopt "$1" | sed 's/^.* //'; }
+presign() { # method, identity, secret, path, then optionally a signed content type and length -> the URL
+  local date scope query key part headers="host:$s3_host" signed=host
+  date=$(date -u +%Y%m%dT%H%M%SZ)
+  scope=${date%T*}/us-east-1/s3/aws4_request
+  [ -z "${5:-}" ] || { headers="content-length:$6"$'\n'"content-type:$5"$'\n'$headers signed="content-length;content-type;host"; }
+  query="X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=$2%2F${scope//\//%2F}&X-Amz-Date=$date&X-Amz-Expires=300&X-Amz-SignedHeaders=${signed//;/%3B}"
+  key=$(printf %s "${date%T*}" | hmac "key:AWS4$3")
+  for part in us-east-1 s3 aws4_request; do key=$(printf %s "$part" | hmac "hexkey:$key"); done
+  echo "http://$s3_host/$4?$query&X-Amz-Signature=$(printf 'AWS4-HMAC-SHA256\n%s\n%s\n%s' "$date" "$scope" \
+    "$(printf '%s\n/%s\n%s\n%s\n\n%s\nUNSIGNED-PAYLOAD' "$1" "$4" "$query" "$headers" "$signed" | sha256sum | cut -d' ' -f1)" |
+    hmac "hexkey:$key")"
+}
+s3() { # method, identity, path -> HTTP status; a PUT sends 5 bytes
+  local secret options=(-X "$1")
+  case $2 in user-service) secret=$S3_USER_SERVICE_SECRET_KEY ;; gateway) secret=$S3_GATEWAY_SECRET_KEY ;; esac
+  [ "$1" != HEAD ] || options=(-I)
+  [ "$1" != PUT ] || options+=(--data-binary hello)
+  s3_curl -o /dev/null -w '%{http_code}' "${options[@]}" "$(presign "$1" "$2" "$secret" "$3")"
+}
+upload() { # content type and body sent, to a URL signed for a 5-byte image/jpeg -> HTTP status
+  s3_curl -o /dev/null -w '%{http_code}' -X PUT -H "Content-Type: $1" --data-binary "$2" \
+    "$(presign PUT user-service "$S3_USER_SERVICE_SECRET_KEY" uploads/profiles/smoke image/jpeg 5)"
+}
+preflight() { # origin, bucket, method -> HTTP status and the allowed origin
+  s3_curl -o /dev/null -D - -X OPTIONS -H "Origin: $1" -H "Access-Control-Request-Method: $3" \
+    -H 'Access-Control-Request-Headers: content-type' "http://$s3_host/$2/profiles/smoke" | tr -d '\r' |
+    awk 'NR == 1 { status = $2 } tolower($1) == "access-control-allow-origin:" { origin = $2 } END { print status, origin }'
+}
+anonymous() { # bucket -> the statuses of an anonymous GET, LIST and PUT
+  echo "$(s3_curl -o /dev/null -w '%{http_code}' "http://$s3_host/$1/profiles/smoke") $(s3_curl -o /dev/null -w '%{http_code}' "http://$s3_host/$1") $(s3_curl -o /dev/null -w '%{http_code}' -X PUT --data-binary x "http://$s3_host/$1/profiles/anonymous")"
+}
+
+check "a presigned PUT with the signed type and length succeeds" test "$(upload image/jpeg hello)" = 200
+check "a presigned PUT with another length is refused" test "$(upload image/jpeg hello!)" = 403
+check "a presigned PUT with another type is refused" test "$(upload image/png hello)" = 403
+check "CORS: the app may PUT to uploads" test "$(preflight http://localhost:8081 uploads PUT)" = "200 http://localhost:8081"
+check "CORS: the app may not GET from uploads" test "$(preflight http://localhost:8081 uploads GET)" = "403 "
+check "CORS: another origin may not PUT to uploads" test "$(preflight https://evil.example uploads PUT)" = "403 "
+check "CORS: media is closed to browsers" test "$(preflight http://localhost:8081 media GET)" = "403 "
+for bucket in uploads media; do
+  check "anonymous GET, LIST and PUT on $bucket are refused" test "$(anonymous $bucket)" = "403 403 403"
+done
+check "user-service reads and writes its prefix of both buckets" test \
+  "$(s3 PUT user-service media/profiles/smoke) $(s3 GET user-service media/profiles/smoke) $(s3 HEAD user-service uploads/profiles/smoke)" = "200 200 200"
+check "user-service can't write outside profiles/, or list a bucket" test \
+  "$(s3 PUT user-service media/posts/smoke) $(s3 PUT user-service uploads/posts/smoke) $(s3 GET user-service uploads)" = "403 403 403"
+check "user-service deletes in its prefix of both buckets" test \
+  "$(s3 PUT user-service uploads/profiles/delete) $(s3 DELETE user-service uploads/profiles/delete) $(s3 PUT user-service media/profiles/delete) $(s3 DELETE user-service media/profiles/delete)" = "200 204 200 204"
+check "user-service can't delete outside profiles/" test \
+  "$(s3 DELETE user-service uploads/posts/smoke) $(s3 DELETE user-service media/posts/smoke)" = "403 403"
+check "the gateway reads media" test "$(s3 GET gateway media/profiles/smoke)" = 200
+check "the gateway can't write or delete media, or read uploads" test \
+  "$(s3 PUT gateway media/profiles/smoke) $(s3 DELETE gateway media/profiles/smoke) $(s3 GET gateway uploads/profiles/smoke)" = "403 403 403"
+check "creating the buckets again works and keeps the files" test \
+  "$(compose run --rm -T s3-init >/dev/null 2>&1 && s3 GET gateway media/profiles/smoke)" = 200
+check "only the S3 HTTP and gRPC ports of the storage answer on the Compose network" test "$(docker run --rm --network "${project}_default" postgres:18.7-alpine \
+  sh -c 'for port in 8333 18333 8080 18080 8888 18888 9333 19333; do nc -z -w 2 seaweedfs $port && echo $port; done' | paste -sd' ')" = "8333 18333"
+for service in user-service gateway; do
+  check "$service reaches the storage under the browser's host name" compose exec -T $service bash -c 'exec 3<>/dev/tcp/s3.localhost/8333'
+done
+check "user-service and the gateway get the storage settings, each with its own key" test \
+  "$(compose config --format json | jq -c '[.services["user-service", "gateway"].environment | [.S3_ENDPOINT, .S3_REGION, .S3_ACCESS_KEY, .S3_UPLOADS_BUCKET, .S3_MEDIA_BUCKET]]')" = \
+  '[["http://s3.localhost:8333","us-east-1","user-service","uploads","media"],["http://s3.localhost:8333","us-east-1","gateway",null,"media"]]'
+check "user-service has 1 GB of memory and a 512 MB heap (ADR-0030)" test \
+  "$(compose config --format json | jq -r '.services["user-service"] | "\(.mem_limit) \(.environment.JAVA_TOOL_OPTIONS)"')" = "1073741824 -Xmx512m"
 
 # The login through the gateway, as a browser does it (PIXO-19): the gateway's login entry, Keycloak's
 # form, the callback, then the current user. The helper reuses the Keycloak cookie handling above.
