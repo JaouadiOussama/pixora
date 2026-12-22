@@ -1,6 +1,6 @@
 # 0023. Technology versions pin the minor line; patch updates follow it
 
-- Status: Accepted
+- Status: Accepted; Angular line amended by [0031](0031-angular-follows-the-newest-22-minor.md)
 - Date: 2026-12-02
 
 ## Context
