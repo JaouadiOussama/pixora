@@ -104,6 +104,8 @@ Rules for every HTTP API. [Spectral](https://github.com/stoplightio/spectral) ch
   | `/api/v1/feed`                                                          | feed-service                                                                    | `/v1/feed`                                                      |
   | `/api/v1/search/**`                                                     | search-service                                                                  | `/v1/search/**`                                                 |
 
+  `me` is reserved under `/users`: the gateway itself answers `404` for `/api/v1/users/me` and `/api/v1/users/me/**`, because user-service would read them as the current user, whose only public path is `/api/v1/me`. No account can be named `me`: a username has at least 3 characters ([authentication.md](authentication.md#6-sign-up)).
+
   `/media/**` (photos) is not part of the versioned API ([media.md](media.md)). ADR-0006 mentions `/api/me`; its versioned path is `/api/v1/me`.
 
 ### 4.3 Requests and responses
