@@ -114,7 +114,7 @@ Every repo has a PR template with:
 | **Contract**          | HTTP responses match the hub's OpenAPI spec; published and consumed events match the AsyncAPI schemas | openapi-request-validator; networknt for events             | `verify`, `*IT`                          |
 | **Architecture**      | Layout and dependency rules ([conventions.md](conventions.md#2-java-code-layout))                     | ArchUnit                                                    | `test`, `*Test`                          |
 
-- **Contracts at a pinned hub commit.** The build downloads the contract files from the hub commit named by `pixora.contracts.ref` in `pom.xml`; the PR that implements a contract change moves it ([ADR-0027](decisions/0027-contract-tests-read-the-hub-at-a-pinned-commit.md)).
+- **Contracts at a pinned hub commit.** The build downloads the contract files from the hub commit named by `pixora.contracts.ref` in `pom.xml`; the PR that implements a contract change moves it ([ADR-0027](decisions/0027-contract-tests-read-the-hub-at-a-pinned-commit.md)). The download needs `<overwrite>true</overwrite>`: without it, a build that moves the pin without `clean` keeps the old file and caches it under the new URL.
 - **Real engines only.** Integration tests never use H2 or other in-memory stand-ins; they hide bugs that only appear on the real database or broker.
 - Testcontainers containers are started **once per test JVM** and shared by the test classes (singleton container pattern), so the suite stays fast.
 - Async behaviour (Kafka consumers, the outbox relay) is tested with **Awaitility**, never with `Thread.sleep`.
