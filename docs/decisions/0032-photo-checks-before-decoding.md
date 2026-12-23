@@ -26,13 +26,19 @@ This amends ADR-0030 section 4. Its other steps stay as they are.
 
 It runs on the bytes in memory, once the format is known and **before any Image I/O reader gets them**. It covers both JPEG and WebP, so everything after it can trust the file's structure. **A file that fails it is refused as `PHOTO_UNSUPPORTED`**; only a bad colour profile is dropped instead (section 2).
 
-**JPEG:** walk the segments from the start to the first `SOS`.
+**JPEG:** walk the segments from the start of the image to its end.
 
-- **Allowed markers:** `APP0` to `APP15`, `COM`, `DQT`, `DHT`, `DRI`, and exactly one frame header, which must be `SOF0`, `SOF1` or `SOF2` (baseline, extended, progressive: [ITU-T T.81](https://www.w3.org/Graphics/JPEG/itu-t81.pdf), table B.1). Any other marker is refused, `SOF3` and `TEM` included. So are bytes where a marker must be (`FF` fill bytes are fine), a length under 2 or past the end, and a file without `SOS`. TwelveMonkeys reads such files in its own way, and could find a segment that the check missed.
-- **At most 100 scans:** count every `FF DA` from the first `SOS` to the end of the file. Each scan of a progressive JPEG goes over the whole image again; normal files have about 10. libjpeg-turbo's own tools have the same kind of limit ([`-maxscans`](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/djpeg.c)).
+- **Allowed markers before the first `SOS`:** `APP0` to `APP15`, `COM`, `DQT`, `DHT`, `DRI`, and exactly one frame header, which must be `SOF0`, `SOF1` or `SOF2` (baseline, extended, progressive: [ITU-T T.81](https://www.w3.org/Graphics/JPEG/itu-t81.pdf), table B.1). Any other marker is refused, `SOF3` and `TEM` included. So are bytes where a marker must be (`FF` fill bytes are fine), a length under 2 or past the end, and a file without `SOS`. TwelveMonkeys reads such files in its own way, and could find a segment that the check missed.
+- **At most 100 scans.** Each scan of a progressive JPEG goes over the whole image again; normal files have about 10. libjpeg-turbo's own tools have the same kind of limit ([`-maxscans`](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/djpeg.c)). To count them, keep walking after the first `SOS`:
+  - in the compressed data after each `SOS`, go to the next marker (`FF 00`, `RST0` to `RST7` and `FF` fill bytes are part of the data);
+  - the same markers are allowed there, without a second frame header, and each segment is skipped by its length;
+  - stop at the first `EOI` the walk reaches, as the decoder does, or at the end of the file if the data is cut off.
+
+  Searching the bytes for `FF DA` or `FF D9` is not enough. The video that some phones append after `EOI` contains `FF DA` by chance, so good photos would be refused. And an `FF D9` inside a `COM` segment doesn't end the image, so it could hide scans.
+
 - **Colour profile:** every `APP2` that starts with the 11 letters `ICC_PROFILE` is a profile segment, whatever byte follows. If the profile is unusable, all of them are left out of the bytes passed on.
 
-**WebP:** walk the RIFF chunks. A chunk that runs past the end of the file is refused.
+**WebP:** walk the RIFF chunks. A chunk that runs past the end of the file is refused. A file is **animated when the animation flag of its `VP8X` header is set**, never because it has an `ANMF` chunk: the reader only looks at the flag.
 
 - **One image:** at most one image chunk (`VP8 ` or `VP8L`) and one `ALPH`, counted inside the first `ANMF` frame when the file is animated. The reader decodes every one it finds.
 - **One size:** the image chunk's own width and height must equal the canvas, or the `ANMF` frame when animated. The reader reports the canvas but decodes a `VP8 ` frame at its own size, so a big frame could hide behind a small canvas. libwebp refuses this too ([`webp_dec.c`](https://github.com/webmproject/libwebp/blob/main/src/dec/webp_dec.c)).
@@ -75,7 +81,7 @@ One photo at a time, at the 50-megapixel cap:
 - **Easier:** one gate in front of the decoders, in one ticket. A new kind of JPEG is refused by default.
 - **Easier:** photos with a cut-off or oversized profile are still accepted, and the reader never sees the bad profile.
 - **Easier:** a JPEG at both limits held the decoder for about 20 seconds in our tests, not hours.
-- **Harder:** we own two small parsers of untrusted bytes. They need tests for truncated, repeated and out-of-order segments, and for each rule above.
+- **Harder:** we own two small parsers of untrusted bytes. They need tests for truncated, repeated and out-of-order segments, and for each rule above. Among them: a photo with a video after `EOI` (accepted), `FF D9` inside a `COM` segment followed by more than 100 scans (refused), and an `ANMF` chunk without the animation flag.
 - **Accepted:** a photo whose profile is dropped can look different from the preview in the browser, most of all a CMYK one. If users notice, raising the cap is a one-line change that costs native memory.
 - **Accepted:** a few damaged files that a tolerant decoder would open are refused, and so are panoramas over 65,535 pixels wide.
 - **What must now be done:** the whole check, the JPEG profile included, moves into PIXO-184, which passes the checked bytes on; PIXO-185 keeps only the PNG profile rule. `compose.yaml` and `smoke.sh` move user-service to 1.5 GB. The lossless WebP decision is planned.
