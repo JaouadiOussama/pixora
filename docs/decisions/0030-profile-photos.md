@@ -1,6 +1,6 @@
 # 0030. Profile photos: user-service owns them, the browser sends the crop, the server makes the files
 
-- Status: Accepted
+- Status: Accepted (section 4: the checks before decoding and the memory budget amended by [0032](0032-photo-checks-before-decoding.md))
 - Date: 2026-12-16
 
 ## Context

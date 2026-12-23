@@ -1,6 +1,6 @@
 # Photo upload and serving workflow
 
-Decisions: [ADR-0009: S3 API for photo storage, SeaweedFS in dev](decisions/0009-s3-api-with-seaweedfs-in-dev.md) and [ADR-0030: profile photos](decisions/0030-profile-photos.md).
+Decisions: [ADR-0009: S3 API for photo storage, SeaweedFS in dev](decisions/0009-s3-api-with-seaweedfs-in-dev.md), [ADR-0030: profile photos](decisions/0030-profile-photos.md) and [ADR-0032: the checks before decoding](decisions/0032-photo-checks-before-decoding.md).
 
 ## 1. The idea
 
@@ -71,9 +71,11 @@ These hold for every photo, post or profile.
 
 - **Accepted input:** JPEG, PNG and WebP, up to **10 MB** (10 × 1024 × 1024 bytes) per photo, at most **50 megapixels**.
 - **The check is on the content.** The format comes from the file's first bytes (`FF D8 FF` JPEG, the PNG signature, `RIFF....WEBP` WebP); the extension and the declared type are not trusted. Any other format is refused, even one Java can read (GIF, TIFF, BMP). The size in pixels is read from the header and checked before decoding, so a small file can't expand into a huge image.
+- **The structure is checked before any decoder gets the file.** A JPEG must be baseline, extended or progressive (`SOF0`, `SOF1`, `SOF2`); a lossless one (`SOF3`), any other kind, or one whose segments can't be followed is refused.
+- **An unusable colour profile is dropped, and the photo is processed as if it had none.** A profile is usable when its declared size is at least 128 bytes, at most 1 MB and not larger than its data, and Java accepts it. For JPEG and WebP this is part of the structure check, because the decoder allocates the declared size. For PNG it happens at the sRGB conversion, where at most 1 MB is inflated. A CMYK photo with a large print profile is accepted, with approximate colours.
 - **Libraries:** the JDK's Image I/O, [TwelveMonkeys ImageIO](https://github.com/haraldk/TwelveMonkeys) (`imageio-jpeg`, `imageio-webp`) for WebP and unusual JPEGs (CMYK, broken colour profiles), and [metadata-extractor](https://github.com/drewnoakes/metadata-extractor) for the EXIF orientation. Animated files keep their first frame.
-- **Only the EXIF block is parsed** for the orientation: the JPEG APP1 segment, the PNG `eXIf` chunk or the WebP `EXIF` chunk, each passed to metadata-extractor's `ExifReader`. Its whole-file readers are never used: they inflate compressed PNG text chunks without a limit. An ICC profile needed for the sRGB conversion is read with a 1 MB cap.
-- **Memory:** some decoders hold the whole image whatever region is asked for (lossless WebP, progressive JPEG), so the pixel cap sets the memory: about 200 MB of heap and 150 MB of native memory per photo being decoded. A semaphore limits how many decode at once, sized to the heap; the request waits at most 2 seconds for it, then gets `503` with `Retry-After`. user-service has one permit.
+- **Only the EXIF block is parsed** for the orientation: the JPEG APP1 segment, the PNG `eXIf` chunk or the WebP `EXIF` chunk, each passed to metadata-extractor's `ExifReader`. Its whole-file readers are never used: they inflate compressed PNG text chunks without a limit.
+- **Memory:** some decoders hold the whole image whatever region is asked for, so the pixel cap sets the memory per photo being decoded: about 200 MB of heap for a WebP that is lossless or has transparency, and up to 400 MB of native memory for a progressive JPEG. Other files need tens of MB. user-service needs a heap of at least 512 MB and a container limit of at least 1.5 GB. **Still open:** the decoder's tables for lossless WebP come on top and are not bounded by the pixel cap ([ADR-0032](decisions/0032-photo-checks-before-decoding.md#3-the-memory-budget-corrected)). A semaphore limits how many decode at once, sized to the heap; the request waits at most 2 seconds for it, then gets `503` with `Retry-After`. user-service has one permit.
 - **Metadata removal:** the EXIF orientation is applied first, so photos don't end up rotated. Then photos are converted to sRGB and re-encoded as JPEG (quality 0.85) with no metadata at all: no EXIF (including **GPS location**), XMP or colour profile. Transparency is flattened onto white.
 - **The original upload is not kept.**
 - **Presigned URLs:** 5 minutes, one per file, with content type and length signed, so the browser can't upload something else or something bigger. The service still checks the stored size before reading the file.
@@ -109,7 +111,7 @@ sequenceDiagram
     US->>DB: Check the upload is this user's, PENDING and under 30 minutes old
     US->>US: Take the decoding permit (wait at most 2 s)
     US->>S3: HEAD, then GET the raw file
-    US->>US: Check the format from the bytes and the pixel count
+    US->>US: Check the format and structure from the bytes, then the pixel count
     US->>US: Read the orientation from the EXIF block, decode the square, turn it upright
     US->>US: Make 400 and 128 px JPEGs without metadata
     US->>S3: PUT profiles/<photoId>/400.jpg and 128.jpg to media
