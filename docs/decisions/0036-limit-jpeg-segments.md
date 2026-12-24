@@ -26,7 +26,7 @@ After the first `SOS` the reader makes no such objects: 2,500,000 empty `DHT` or
 | `APP1` or `APP2`, empty, after the first scan | Under 0.05 s | 5 s (240 KB file)  |
 
 - **Before the first `SOS`, only EXIF is slow,** because TwelveMonkeys removes the other `APP1` and `APP2` segments. It takes any segment that starts with `Exif` and one zero byte as EXIF.
-- **After it, every `APP1` and `APP2` is slow, whatever it holds:** TwelveMonkeys passes the rest of the file on unchanged. A 10 MB file has room for 2.6 million of them, which would take hours.
+- **After it, every `APP1` and `APP2` is slow, whatever it holds:** TwelveMonkeys passes the rest of the file on unchanged. This needs a file with several scans, such as a progressive one: with a single scan, the decoder stops before it reaches them. A 10 MB file has room for 2.6 million of them, which would take hours.
 
 **The other kinds are cheap.** We filled a 10 MB file with the smallest `APP0`, `APP3` to `APP15`, `COM` or `DRI` segments before the first `SOS`. Each file fitted in the heap and was decoded in about 3 seconds or less. After the first scan, the ones we tried took under 0.1 seconds.
 
@@ -57,7 +57,7 @@ Every segment of these kinds counts, whatever it holds, even an empty one. No ot
 - **At most 8 `DHT` and 4 `DQT`,** one for each place. Just as safe. Rejected: the standard lets a file define a table again, so it could refuse a valid photo, to save about 5 MB.
 - **Refuse empty tables only.** Rejected: 10,000 segments with a real table (333 KB) also run out of memory.
 - **Count only EXIF segments.** Rejected: it misses every other `APP1` and `APP2` after the first scan.
-- **100 for `APP1` and `APP2` too.** Rejected: a colour profile alone may use 255, and 1,000 already costs almost nothing.
+- **Count only the slow ones, at most 100:** EXIF before the first scan, and every `APP1` and `APP2` after it (the [security review](https://github.com/JaouadiOussama/pixora/pull/84#issuecomment-8049850474) of this ADR). Just as safe, and a close second. Rejected: it has to look inside the segments the way the library does. Counting them all is simpler, but then the limit must leave room for the 255 chunks of a colour profile. 1,000 does, and costs almost nothing.
 - **One limit on all segments together.** The simplest rule, and a close second. Rejected: 1,000 `DHT` would take 55 MB, so the tables need their own limit anyway, and the other kinds cost little.
 - **Remove the extra segments instead of refusing.** Rejected: more code that rewrites untrusted files, for photos nobody has.
 - **Catch the `OutOfMemoryError`, or use a bigger heap.** Rejected: the heap is shared, so another request can fail first, and a 10 MB file of empty `DHT` would need more than 100 GB.
