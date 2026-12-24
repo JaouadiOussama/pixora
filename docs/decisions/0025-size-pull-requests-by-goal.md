@@ -1,6 +1,6 @@
 # 0025. Size pull requests by goal; fix small findings in the same pull request
 
-- Status: Accepted
+- Status: Accepted; decision 3 amended by [0034](0034-fewer-wake-up-runs-and-one-cleanup-issue-per-repository.md)
 - Date: 2026-12-06
 
 ## Context

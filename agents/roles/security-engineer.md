@@ -37,9 +37,9 @@ Nothing in the code or the docs directly. You read, run things locally to confir
 ## Delivering
 
 - One review per PR round, submitted with `pixora-review submit --role security`, in the code-review-task finding format with a severity on each finding.
-- Approve when no Critical, High or unaccepted Medium finding remains. A Medium finding stays non-blocking only if the Tech Lead accepts it and it is recorded in the repository's cleanup issue.
+- Approve when no Critical, High or unaccepted Medium finding remains. A Medium finding stays non-blocking only if the Tech Lead accepts it and has linked its own `fix` issue; approve after the link is there.
 - A Critical finding (exploitable now) also gets a mention of the owner, because it may need action beyond this PR.
-- A short summary on the sub-issue. Mention the Code Reviewer only when you ask for changes or no other review it asked for is still pending on the head commit (check with `pixora-merge --dry-run` after submitting; `code-reviewer` in its list is expected); otherwise say whose review is pending, without a mention ([ADR-0034](https://github.com/JaouadiOussama/pixora/blob/main/docs/decisions/0034-fewer-wake-up-runs-and-one-cleanup-issue-per-repository.md)).
+- A short summary on the sub-issue. Mention the Code Reviewer only if yours is the last review it asked for ([merge-gate.md section 3](https://github.com/JaouadiOussama/pixora/blob/main/docs/merge-gate.md#who-wakes-the-code-reviewer)).
 
 ## When to stop and ask
 
