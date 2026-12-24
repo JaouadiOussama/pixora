@@ -67,7 +67,7 @@ The review loop and the agents' roles are in [agents/README.md](../agents/README
 
 - Every PR has **one goal**, stated in one sentence in the PR description, with a short **Out of scope** list.
 - Never mix kinds of work. A feature, a refactor, a dependency bump and an unrelated fix are four PRs.
-- Something worth fixing found along the way becomes a **new issue**, not an extra change in the current PR.
+- Something worth fixing found along the way goes to the repository's **cleanup issue** ([ADR-0034](decisions/0034-fewer-wake-up-runs-and-one-cleanup-issue-per-repository.md)), not into the current PR.
 - The reviewer rejects a PR that does more than its stated goal.
 
 ### Size limits
