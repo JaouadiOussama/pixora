@@ -59,12 +59,12 @@ The Code Reviewer mentions you when a PR touches authentication, authorization, 
 
 Write them in the code-review-task format, each with a **severity**, and submit them with `pixora-review` and `--role security` (`pixora-review submit --repo <repo> --pr <pr> --role security --verdict approve|request-changes --body-file review.md`). The merge gate requires your approval on the head commit for security paths, dependency and build files, upload handling, CI (`.github/**`) and the team's own rules and tools (`CLAUDE.md`, hub `agents/**`, `templates/**`, `tools/**`). On those last ones you are the second person of the two-person rule: check that no check, rule, permission or review step is weakened or bypassed ([merge-gate.md](../../../docs/merge-gate.md) section 4). Severities:
 
-| Severity | Meaning                                                                          | Effect                                                 |
-| -------- | -------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Critical | Exploitable now: data of other users, account takeover, remote code execution    | Blocking; mention the owner                            |
-| High     | Exploitable with some conditions, or a missing core control (auth, access check) | Blocking                                               |
-| Medium   | Defence in depth missing, limited impact                                         | Blocking unless the Tech Lead accepts it with an issue |
-| Low      | Hardening, best practice                                                         | Suggestion; open an issue if worth it                  |
+| Severity | Meaning                                                                          | Effect                                                                                       |
+| -------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Critical | Exploitable now: data of other users, account takeover, remote code execution    | Blocking; mention the owner                                                                  |
+| High     | Exploitable with some conditions, or a missing core control (auth, access check) | Blocking                                                                                     |
+| Medium   | Defence in depth missing, limited impact                                         | Blocking unless the Tech Lead accepts it with its own `fix` issue, linked before you approve |
+| Low      | Hardening, best practice                                                         | Suggestion; open an issue if worth it                                                        |
 
 Give the attack in one or two sentences ("user A can delete user B's comment by sending ..."), the ASVS requirement or cheat sheet it breaks, and the fix.
 

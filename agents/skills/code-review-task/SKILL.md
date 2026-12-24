@@ -20,13 +20,13 @@ Decide from the diff, before you review:
 - **Security Engineer** (security-review skill) when the PR touches: authentication or authorization, the gateway's security or routes, the Keycloak realm, sessions, cookies, CSRF, CORS, tokens, passwords, file uploads or presigned URLs, user input that reaches a query, a file path or a URL, error handling that could leak data, or a new dependency.
 - **DBA** (postgres-flyway skill) when the PR adds a migration or changes an entity, a repository query or an index.
 
-Mention them on the sub-issue with what to look at. Wait for their findings before your verdict; their blocking findings are blocking findings of the review.
+Mention all of them in one comment on the sub-issue, with what each should look at: the last one to finish wakes you ([merge-gate.md section 3](../../../docs/merge-gate.md#who-wakes-the-code-reviewer)). Wait for their findings before your verdict; their blocking findings are blocking findings of the review.
 
 ## Review checklist
 
 Go through the whole diff, file by file, and check:
 
-1. **Goal and scope:** the PR does what its one goal says, and nothing else. Unrelated changes are a blocking finding ("move to a new issue").
+1. **Goal and scope:** the PR does what its one goal says, and nothing else. Unrelated changes are a blocking finding ("move to the repository's cleanup issue").
 2. **Correctness:** the code does what the acceptance criteria say, including error cases, empty and boundary inputs, concurrency (two requests at once), retries and duplicates (idempotency, Kafka redelivery), time zones (UTC `Instant`).
 3. **Tests:** every test in the grooming comment exists; tests prove behaviour (they would fail if the feature broke); the right layer is used; no test was weakened, skipped or deleted to pass; a bug fix has a reproducing test; integration tests use real engines, Awaitility for async, no `Thread.sleep`.
 4. **Architecture and conventions:** `docs/architecture.md` (service ownership, no shared tables, events through the outbox, sync calls through Resilience4j), `docs/conventions.md` (layout, names, API rules, Angular patterns) and the ADRs. Anything that contradicts a doc is blocking unless an ADR changed it.
@@ -37,7 +37,7 @@ Go through the whole diff, file by file, and check:
 
 ## Verdict
 
-List **every** finding in one round. A small fix within the PR's goal (a few lines, no new design) is **[blocking]**: ask for it now, not later ([ADR-0025](../../../docs/decisions/0025-size-pull-requests-by-goal.md)). A **[suggestion]** is only for work outside the PR's goal; it goes to the story's cleanup issue.
+List **every** finding in one round. A small fix within the PR's goal (a few lines, no new design) is **[blocking]**: ask for it now, not later ([ADR-0025](../../../docs/decisions/0025-size-pull-requests-by-goal.md)). A **[suggestion]** is only for work outside the PR's goal; it goes to the repository's cleanup issue.
 
 Write the review in a file (`review.md`), with each finding as:
 
@@ -56,7 +56,7 @@ pixora-review submit --repo <repo> --pr <pr> --role code-reviewer \
 
 The review is attached to the PR's current head commit; a later push voids it. Then:
 
-- **Approve** (`--verdict approve`) when there are no blocking findings and every specialist the PR needs has approved (merge-gate.md section 4 lists them: Security, DBA, Architect): comment "Approved" on the sub-issue, move it to Merging (`merging`) and assign the **Tech Lead**, who merges it through the merge gate. Suggestions may stay open; finalize-task adds them to the story's cleanup issue.
+- **Approve** (`--verdict approve`) when there are no blocking findings and every specialist **you asked**, and every one merge-gate.md section 4 requires (Security, DBA, Architect), has approved the head commit. A mention is only a wake-up, so check each verdict yourself. Comment "Approved" on the sub-issue, move it to Merging (`merging`) and assign the **Tech Lead**, who merges it through the merge gate. Suggestions may stay open; finalize-task adds them to the repository's cleanup issue.
 - **Send back** (`--verdict request-changes`) when there is at least one blocking finding, and route by `review_round`:
   - round 1 → assign the engineer, move to In progress.
   - round 2 → assign the **senior engineer** for that side, move to In progress, and say on the sub-issue that it was escalated and why.

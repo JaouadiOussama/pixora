@@ -42,6 +42,16 @@ pixora-review submit --repo pixora-user-service --pr 42 \
 - **With the `pixora-review` GitHub App** (planned): a real GitHub review from a separate identity, whose key lives under a separate Linux user (`multica-reviewer`) that runs the review agents. Then `PIXORA_MERGE_REQUIRE_APP=true` makes the gate accept App reviews only.
 - **Until the App is installed:** `PIXORA_REVIEW_MODE=comment` posts the same verdict as a PR comment with the reviewed commit, and the gate reads it from there.
 
+### Who wakes the Code Reviewer
+
+Every mention starts an agent run, so only the last specialist wakes the Code Reviewer ([ADR-0034](decisions/0034-fewer-wake-up-runs-and-one-cleanup-issue-per-repository.md)):
+
+1. The Code Reviewer asks every specialist it needs in **one comment** on the sub-issue, and names each role.
+2. A specialist submits its verdict first, then checks that comment. A review is **pending** when a role named there has no `pixora-review` verdict on the PR's head commit; "changes requested" is a verdict, so it isn't pending.
+3. If no review is pending, the specialist mentions the Code Reviewer in its summary. Otherwise its summary says whose review is pending, without a mention.
+
+A mention is only a wake-up, not proof that every review is in. Before approving, the Code Reviewer checks that every specialist **it asked**, and every role in section 4 except `tech-lead`, has approved the head commit.
+
 ## 4. Which approvals a PR needs
 
 | Role            | Required when the PR                                                                                                                                                                                                                                                                                                                                                                       |
