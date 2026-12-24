@@ -1,6 +1,6 @@
 # 0032. Check a photo's structure before decoding it, and drop unusable colour profiles
 
-- Status: Accepted
+- Status: Accepted (the WebP rules and the WebP rows of the memory budget amended by [0033](0033-lossy-webp-only.md))
 - Date: 2026-12-23
 
 ## Context
