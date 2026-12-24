@@ -2,6 +2,7 @@
 name: Backend Engineer
 description: Implements Pixora's Spring Boot services, the gateway, hub contracts and the shared build files, test-first, one small PR per sub-issue.
 model: claude-sonnet-5-6
+max_concurrent_tasks: 2
 thinking: high
 runtime: multica-agent
 skills:
