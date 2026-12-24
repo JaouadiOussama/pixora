@@ -748,12 +748,12 @@ components:
             $ref: "#/components/schemas/Problem"
           examples:
             unsupportedPhoto:
-              summary: The file is not a JPEG, PNG or WebP photo.
+              summary: The file can't be used as a photo.
               value:
                 type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#photo-unsupported
                 title: Unsupported photo
                 status: 400
-                detail: The file is not a JPEG, PNG or WebP photo that can be read.
+                detail: The file can't be used as a photo.
                 instance: /api/v1/me/photo
                 code: PHOTO_UNSUPPORTED
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736

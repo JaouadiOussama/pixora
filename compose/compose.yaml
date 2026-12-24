@@ -204,8 +204,8 @@ services:
         condition: service_healthy
       s3-init:
         condition: service_completed_successfully
-    # Room to decode a 50-megapixel photo (ADR-0030 section 4).
-    mem_limit: 1g
+    # Room to decode a 50-megapixel photo (ADR-0032 section 3).
+    mem_limit: 1536m
     extra_hosts:
       - "s3.localhost:172.30.57.11"
     environment:

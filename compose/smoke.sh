@@ -310,8 +310,8 @@ done
 check "user-service and the gateway get the storage settings, each with its own key" test \
   "$(compose config --format json | jq -c '[.services["user-service", "gateway"].environment | [.S3_ENDPOINT, .S3_REGION, .S3_ACCESS_KEY, .S3_UPLOADS_BUCKET, .S3_MEDIA_BUCKET]]')" = \
   '[["http://s3.localhost:8333","us-east-1","user-service","uploads","media"],["http://s3.localhost:8333","us-east-1","gateway",null,"media"]]'
-check "user-service has 1 GB of memory and a 512 MB heap (ADR-0030)" test \
-  "$(compose config --format json | jq -r '.services["user-service"] | "\(.mem_limit) \(.environment.JAVA_TOOL_OPTIONS)"')" = "1073741824 -Xmx512m"
+check "user-service has 1.5 GB of memory and a 512 MB heap (ADR-0032)" test \
+  "$(compose config --format json | jq -r '.services["user-service"] | "\(.mem_limit) \(.environment.JAVA_TOOL_OPTIONS)"')" = "1610612736 -Xmx512m"
 
 # The login through the gateway, as a browser does it (PIXO-19): the gateway's login entry, Keycloak's
 # form, the callback, then the current user. The helper reuses the Keycloak cookie handling above.
