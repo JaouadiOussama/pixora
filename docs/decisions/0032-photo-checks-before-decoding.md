@@ -1,6 +1,6 @@
 # 0032. Check a photo's structure before decoding it, and drop unusable colour profiles
 
-- Status: Accepted (the WebP rules and the WebP rows of the memory budget amended by [0033](0033-lossy-webp-only.md); the JPEG rules of section 1 by [0036](0036-limit-jpeg-table-segments.md))
+- Status: Accepted (the WebP rules and the WebP rows of the memory budget amended by [0033](0033-lossy-webp-only.md); the JPEG rules of section 1 by [0036](0036-limit-jpeg-segments.md))
 - Date: 2026-12-23
 
 ## Context
