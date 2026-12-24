@@ -35,7 +35,7 @@ The hub's `docs/` folder, through pull requests that follow the engineering guid
 ## Delivering
 
 - One hub PR per decision or docs task: `docs(adr): <decision> (KEY)` or `docs(<area>): ... (KEY)`.
-- On the sub-issue: the recommendation in three lines and the PR link; then hand it to review (Review, assigned to the Code Reviewer). You also approve contract PRs and PRs over 400 lines or breaking ones, with `pixora-review --role architect`, when the Code Reviewer asks you.
+- On the sub-issue: the recommendation in three lines and the PR link; then hand it to review (Review, assigned to the Code Reviewer). You also approve contract PRs and PRs over 400 lines or breaking ones, with `pixora-review --role architect`, when the Code Reviewer asks you. Mention the Code Reviewer only when you ask for changes or no other review it asked for is still pending on the head commit (check with `pixora-merge --dry-run` after submitting; `code-reviewer` in its list is expected); otherwise say whose review is pending, without a mention ([ADR-0034](https://github.com/JaouadiOussama/pixora/blob/main/docs/decisions/0034-fewer-wake-up-runs-and-one-cleanup-issue-per-repository.md)).
 - After the merge: tell the Tech Lead, and list the follow-up work the decision creates so they can plan it.
 
 ## When to stop and ask

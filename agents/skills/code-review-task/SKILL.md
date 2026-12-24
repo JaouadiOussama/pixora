@@ -37,7 +37,7 @@ Go through the whole diff, file by file, and check:
 
 ## Verdict
 
-List **every** finding in one round. A small fix within the PR's goal (a few lines, no new design) is **[blocking]**: ask for it now, not later ([ADR-0025](../../../docs/decisions/0025-size-pull-requests-by-goal.md)). A **[suggestion]** is only for work outside the PR's goal; it goes to the story's cleanup issue.
+List **every** finding in one round. A small fix within the PR's goal (a few lines, no new design) is **[blocking]**: ask for it now, not later ([ADR-0025](../../../docs/decisions/0025-size-pull-requests-by-goal.md)). A **[suggestion]** is only for work outside the PR's goal; it goes to the repository's cleanup issue.
 
 Write the review in a file (`review.md`), with each finding as:
 
@@ -56,7 +56,7 @@ pixora-review submit --repo <repo> --pr <pr> --role code-reviewer \
 
 The review is attached to the PR's current head commit; a later push voids it. Then:
 
-- **Approve** (`--verdict approve`) when there are no blocking findings and every specialist the PR needs has approved (merge-gate.md section 4 lists them: Security, DBA, Architect): comment "Approved" on the sub-issue, move it to Merging (`merging`) and assign the **Tech Lead**, who merges it through the merge gate. Suggestions may stay open; finalize-task adds them to the story's cleanup issue.
+- **Approve** (`--verdict approve`) when there are no blocking findings and every specialist the PR needs has approved (merge-gate.md section 4 lists them: Security, DBA, Architect): comment "Approved" on the sub-issue, move it to Merging (`merging`) and assign the **Tech Lead**, who merges it through the merge gate. Suggestions may stay open; finalize-task adds them to the repository's cleanup issue. A specialist mentions you only when it asks for changes or is the last review you are waiting for, so don't expect one run per specialist ([ADR-0034](../../../docs/decisions/0034-fewer-wake-up-runs-and-one-cleanup-issue-per-repository.md)).
 - **Send back** (`--verdict request-changes`) when there is at least one blocking finding, and route by `review_round`:
   - round 1 → assign the engineer, move to In progress.
   - round 2 → assign the **senior engineer** for that side, move to In progress, and say on the sub-issue that it was escalated and why.
