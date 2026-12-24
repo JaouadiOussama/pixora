@@ -70,16 +70,19 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
 **Status:** 400
 **Title:** Unsupported photo
 
-**When:** `PUT /api/v1/me/photo`. The content of the file is not a JPEG, PNG or WebP photo, can't be decoded, or has more than 50 megapixels. The file name and the declared content type don't count.
+**When:** `PUT /api/v1/me/photo`. The content of the file is not a JPEG, PNG or WebP photo, can't be decoded, has more than 50 megapixels or a side over 65,535 pixels, or has a structure we refuse (for example a lossless JPEG or WebP, or a JPEG with more than 100 scans). The full list is in [`docs/media.md` section 4](../docs/media.md#4-rules). An unusable colour profile does **not** refuse the photo. The file name and the declared content type don't count.
 
-**What the client does:** Keep the current photo and show "Choose a JPEG, PNG or WebP photo." This upload is used up.
+**What the client does:** Keep the current photo and show the message for the file. The client tells the two cases apart from the file's first bytes. This upload is used up.
+
+- Not a JPEG, PNG or WebP: "Choose a JPEG, PNG or WebP photo."
+- A JPEG, PNG or WebP we can't use: "This photo can't be used. Choose another one, or save it as a JPEG and try again."
 
 ```json
 {
   "type": "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#photo-unsupported",
   "title": "Unsupported photo",
   "status": 400,
-  "detail": "The file is not a JPEG, PNG or WebP photo that can be read.",
+  "detail": "The file can't be used as a photo.",
   "instance": "/api/v1/me/photo",
   "code": "PHOTO_UNSUPPORTED",
   "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
