@@ -19,6 +19,8 @@ The hub itself runs `docs.yml` (formatting, links, diagrams, workflow lint, and 
 
 **Package upgrades and the build cache.** `image.yml` reuses cached layers, so a `RUN apk upgrade` or `apt-get install --only-upgrade` whose line and base image haven't changed would never run again, and newly published fixes would never arrive. The workflow therefore passes the build argument `PKG_REFRESH`, the current UTC date, to every build. A Dockerfile that upgrades packages declares `ARG PKG_REFRESH` in that stage, just before its first upgrade step: the first build of each day reruns that step and the ones after it, on amd64 and arm64, while the layers before it (such as the Maven and npm dependencies) stay cached. Nothing is rebuilt on a day without a build.
 
+**A failed cache export doesn't fail the job.** The cache only makes builds faster, but a red `main` lets only `fix` PRs merge, so both `cache-to` lines set [`ignore-error=true`](https://docs.docker.com/build/cache/backends/gha/). A failed build, Trivy finding or push to GHCR still fails the job.
+
 **Code scanning** uses GitHub's CodeQL **default setup**, switched on in each repository's settings rather than in a workflow: GitHub picks the languages and keeps the queries current. **Secret scanning with push protection** and **Dependabot** are switched on the same way.
 
 ## 2. The flow
