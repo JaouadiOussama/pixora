@@ -27,7 +27,7 @@ It is part of the structure check, on the bytes, before any Image I/O reader get
 - **Where it looks:** at the chunks of the file and, when the animation flag of `VP8X` is set, at the chunks inside the first `ANMF` frame. An animated file needs its one `VP8 ` in that frame. Later frames are not opened, because we never decode them.
 - **By chunk, not by flag.** The alpha flag of `VP8X` is ignored: the reader decodes an `ALPH` chunk even when the flag is not set. A file with the flag and no `ALPH` is opaque, and is accepted.
 - **All `ALPH` chunks are refused**, uncompressed ones too.
-- **A chunk inside a frame must end inside that frame**, or the file is refused. The reader follows such a chunk, so it could hide one that the check didn't see.
+- **A chunk must end inside its frame, its 8-byte header included**, or the file is refused. The same holds at the top level for the size in the RIFF header, where the check stops like the reader does. The reader follows a chunk that starts just before either end, so it could hide one that the check didn't see.
 - **A file without an image chunk is refused.** The reader returns a black image for it.
 
 ### 2. The memory budget
@@ -45,7 +45,7 @@ The limits don't change. The heap stays at 512 MB or more and the container at 1
 - **Easier:** every photo we accept now has a bounded cost, so the endpoint (PIXO-123) can be exposed.
 - **Easier:** the rule needs only chunk names and lengths. We never read compressed data ourselves.
 - **Harder:** some valid files are refused, mostly graphics and screenshots saved as lossless or transparent WebP. The user is told to save the photo as a JPEG and try again. PNG still works, with or without transparency.
-- **Harder:** the decoder still contains the lossless code, and only our check keeps files away from it. The check needs a test for each rule above, above all `VP8L` and `ALPH` inside the first frame, `ALPH` without the alpha flag, and a chunk that runs past its frame.
+- **Harder:** the decoder still contains the lossless code, and only our check keeps files away from it. The check needs a test for each rule above, above all `VP8L` and `ALPH` inside the first frame, `ALPH` without the alpha flag, a chunk that runs past its frame or the RIFF size, and a chunk header cut off by either.
 - **What must now be done:** the check in PIXO-191 follows this rule. post-service does the same when it is built.
 - **When to look again:** if users miss these files, or when photos are decoded in a separate, limited process.
 
