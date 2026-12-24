@@ -263,6 +263,8 @@ This is **RP-initiated logout**: the user is logged out of both Pixora and Keycl
   | `401`                                                      | Starts the login; the old content stays hidden       | Shows the page again, signed out. It doesn't start the login, so a visitor who opens the login form and presses Back gets the welcome page |
   | Any other failure                                          | Shows an error with "Try again" in place of the page | Shows the page again                                                                                                                       |
 
+  A public page can come back whatever the answer is, because it holds nothing private: only the header shows the user, and it follows the latest answer. A page that shows anything private needs an account.
+
   A reload asks the server anyway, and on a page that needs an account the route guard starts the login. `/api/**` answers carry `Cache-Control: no-store` (section 9), so the browser keeps no copy of private data.
 
 ## 9. Security settings
