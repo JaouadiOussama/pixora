@@ -10,9 +10,9 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
 **Status:** 403
 **Title:** CSRF token missing or invalid
 
-**When:** The gateway returns it for a `POST`, `PUT`, `PATCH` or `DELETE` on `/api/**` without a valid `X-XSRF-TOKEN` header matching the `XSRF-TOKEN` cookie ([authentication.md](../docs/authentication.md)). The request never reaches a service.
+**When:** The gateway returns it for a signed-in `POST`, `PUT`, `PATCH` or `DELETE` on `/api/**` without a valid `X-XSRF-TOKEN` header matching the `XSRF-TOKEN` cookie ([authentication.md](../docs/authentication.md)). With nobody signed in, for example after the session ended, the answer is `401` `UNAUTHENTICATED` instead. The request never reaches a service.
 
-**What the client does:** Angular's `HttpClient` sends the header by itself on same-origin writes, so this means the cookie is missing or stale (for example after the session expired). Reload the page to get a fresh cookie, then let the user repeat the action. Don't retry the request automatically.
+**What the client does:** Angular's `HttpClient` sends the header by itself on same-origin writes, so this means the cookie is missing or stale. Reload the page to get a fresh cookie, then let the user repeat the action. Don't retry the request automatically.
 
 ```json
 {
