@@ -52,3 +52,5 @@ Node 26 (`.nvmrc`), Docker, and `jq`, `curl` and `openssl` for the scripts in `c
 
 <!-- finalize-task adds one line per mistake made twice: the rule, then the two PRs where it happened. Example:
 - Diagrams use `<br/>` for line breaks inside nodes; `\n` renders literally (#12, #15). -->
+
+- When a change adds or alters something a hub doc lists (a realm setting, a theme, a config, an endpoint), search `docs/` for every section that lists or describes it and update them in the same PR, not only the section the task names (#47, #52).
