@@ -101,3 +101,12 @@ test("shouldListTheSetPhotoProblemsWithTheirStatus", async () => {
     assert.equal(statuses[code], status, code);
   }
 });
+
+test("shouldListCannotFollowYourselfAs409", async () => {
+  const entries = await readCatalog();
+  const entry = entries.find(
+    ({ anchor }) => anchor === "cannot-follow-yourself",
+  );
+  assert.equal(entry?.code, "CANNOT_FOLLOW_YOURSELF");
+  assert.equal(entry.status, 409);
+});

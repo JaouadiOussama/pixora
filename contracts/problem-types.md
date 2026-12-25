@@ -198,3 +198,25 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
   "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
 }
 ```
+
+## cannot-follow-yourself
+
+**Code:** `CANNOT_FOLLOW_YOURSELF`
+**Status:** 409
+**Title:** You can't follow yourself
+
+**When:** `PUT /api/v1/me/following/{userId}`. `userId` is the caller's own id. Nothing changes.
+
+**What the client does:** Show no Follow button on the signed-in user's own profile, so this doesn't happen. If it does, treat it like any follow that couldn't be saved: the button goes back to what it said before.
+
+```json
+{
+  "type": "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#cannot-follow-yourself",
+  "title": "You can't follow yourself",
+  "status": 409,
+  "detail": "The id in the request is your own.",
+  "instance": "/api/v1/me/following/0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f80",
+  "code": "CANNOT_FOLLOW_YOURSELF",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```

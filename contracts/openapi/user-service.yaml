@@ -3,8 +3,9 @@ info:
   title: Pixora user-service API
   version: 1.0.0
   description: |
-    Profiles of the signed-in user and of other users. The paths are the public ones: the gateway
-    forwards them to user-service as the routing map in conventions section 4.2 describes.
+    Profiles of the signed-in user and of other users, and whom the signed-in user follows. The paths
+    are the public ones: the gateway forwards them to user-service as the routing map in conventions
+    section 4.2 describes.
     Errors follow RFC 9457 (conventions section 4.5).
   contact:
     name: Pixora
@@ -14,7 +15,7 @@ servers:
     description: The gateway, on the same origin as pixora-web.
 tags:
   - name: Users
-    description: Profiles and the signed-in user.
+    description: Profiles, the signed-in user and whom they follow.
 security:
   - sessionCookie: []
 paths:
@@ -344,11 +345,15 @@ paths:
                     photo:
                       url: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d/400.jpg
                       smallUrl: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d/128.jpg
+                    followedByMe: true
                 neverEdited:
-                  summary: A profile its owner has never edited, so the optional fields are absent.
+                  summary: |
+                    Someone the caller doesn't follow. Its owner has never edited it, so the optional
+                    fields are absent.
                   value:
                     id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f81
                     username: tom_87
+                    followedByMe: false
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -359,7 +364,78 @@ paths:
           $ref: "#/components/responses/InternalServerError"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/me/following/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    put:
+      operationId: followUser
+      tags: [Users]
+      summary: Follow a user
+      description: |
+        The signed-in user follows the user with this id, at once: every account is public in v1. The
+        follower is always the caller, whose identity comes from the session: the request has no body,
+        and no operation of this API changes whom another user follows. Following works in one
+        direction: it doesn't make the other user follow the caller.
+
+        Following someone the caller already follows is a success too (`204`) and changes nothing, so
+        the request is safe to repeat.
+
+        The checks run in this order: the session (`401`), the id (`400`), the caller's own id (`409`),
+        then the user (`404`).
+      responses:
+        "204":
+          description: The caller follows this user.
+        "400":
+          $ref: "#/components/responses/InvalidUserId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfTokenInvalid"
+        "404":
+          $ref: "#/components/responses/UserNotFound"
+        "409":
+          $ref: "#/components/responses/CannotFollowYourself"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    delete:
+      operationId: unfollowUser
+      tags: [Users]
+      summary: Unfollow a user
+      description: |
+        The signed-in user stops following the user with this id, at once. The follower is always the
+        caller. Afterwards the caller doesn't follow this id, so the answer is `204` also when they
+        didn't follow it before, when it is their own id, and when no user has it: the request is safe
+        to repeat. Whether the other user follows the caller doesn't change.
+      responses:
+        "204":
+          description: The caller doesn't follow this user.
+        "400":
+          $ref: "#/components/responses/InvalidUserId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfTokenInvalid"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
 components:
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: The `id` of the user to follow or unfollow, as their profile gives it.
+      schema:
+        type: string
+        format: uuid
+      example: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f81
   securitySchemes:
     sessionCookie:
       type: apiKey
@@ -495,7 +571,7 @@ components:
       description: |
         What anyone signed in can see of a user. It has no email (private) and no counts. Optional
         fields are omitted when the user has not set them (conventions 4.3).
-      required: [id, username]
+      required: [id, username, followedByMe]
       properties:
         id:
           type: string
@@ -512,6 +588,11 @@ components:
           description: A short text about the user. Absent until they write one.
         photo:
           $ref: "#/components/schemas/Photo"
+        followedByMe:
+          type: boolean
+          description: |
+            `true` when the signed-in user follows this person. `false` on the caller's own profile.
+            It says nothing about the other direction: whether this person follows the caller.
     Problem:
       type: object
       description: An RFC 9457 problem with Pixora's extensions (conventions section 4.5).
@@ -956,6 +1037,48 @@ components:
             detail: No profile has this username.
             instance: /api/v1/users/nobody
             code: PROFILE_NOT_FOUND
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    InvalidUserId:
+      description: The `userId` in the path is not a UUID.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: The user id must be a UUID.
+            instance: /api/v1/me/following/sara.k
+            code: BAD_REQUEST
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    UserNotFound:
+      description: No user has this id.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: No profile has this id.
+            instance: /api/v1/me/following/0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f89
+            code: PROFILE_NOT_FOUND
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    CannotFollowYourself:
+      description: The `userId` is the caller's own id. Nothing changes.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#cannot-follow-yourself
+            title: You can't follow yourself
+            status: 409
+            detail: The id in the request is your own.
+            instance: /api/v1/me/following/0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f80
+            code: CANNOT_FOLLOW_YOURSELF
             traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     TooManyRequests:
       description: The caller is rate limited by the gateway.
