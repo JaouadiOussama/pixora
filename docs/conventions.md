@@ -135,7 +135,7 @@ Rules for every HTTP API. [Spectral](https://github.com/stoplightio/spectral) ch
 | `401 Unauthorized`           | Not logged in (the gateway never redirects `/api/**` requests)                                               |
 | `403 Forbidden`              | Logged in but not allowed                                                                                    |
 | `404 Not Found`              | Doesn't exist, or the caller isn't allowed to know it exists                                                 |
-| `409 Conflict`               | A business rule conflict: username taken, already following                                                  |
+| `409 Conflict`               | A business rule conflict: username taken, following yourself                                                 |
 | `412 Precondition Failed`    | The resource changed since the client read it (see 4.6)                                                      |
 | `415 Unsupported Media Type` | The body's `Content-Type` isn't one the operation accepts; on a `PATCH`, the response carries `Accept-Patch` |
 | `422 Unprocessable Content`  | An `Idempotency-Key` was reused with a different request body                                                |
