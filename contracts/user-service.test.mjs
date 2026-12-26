@@ -212,11 +212,11 @@ test("shouldDescribeContentTooLargeAsTheGatewayAnswersIt", async () => {
   );
 });
 
-test("shouldCheckTheSizeBeforeTheContentType", async () => {
+test("shouldCheckTheSizeBetweenTheCsrfTokenAndTheContentType", async () => {
   const description = {
     type: "string",
     pattern:
-      "\\(`401`\\),\\s+the\\s+size\\s+of\\s+the\\s+body\\s+\\(`413`\\),\\s+the\\s+content\\s+type",
+      "\\(`401`\\),\\s+the\\s+CSRF\\s+token\\s+\\(`403`\\),\\s+the\\s+size\\s+of\\s+the\\s+body\\s+\\(`413`\\),\\s+the\\s+content\\s+type",
   };
 
   await assertContractMatches(
