@@ -346,14 +346,18 @@ paths:
                       url: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d/400.jpg
                       smallUrl: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d/128.jpg
                     followedByMe: true
+                    followerCount: 12345
+                    followingCount: 30
                 neverEdited:
                   summary: |
                     Someone the caller doesn't follow. Its owner has never edited it, so the optional
-                    fields are absent.
+                    fields are absent. Nobody follows them and they follow nobody: both counts are `0`.
                   value:
                     id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f81
                     username: tom_87
                     followedByMe: false
+                    followerCount: 0
+                    followingCount: 0
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -569,9 +573,9 @@ components:
     UserProfile:
       type: object
       description: |
-        What anyone signed in can see of a user. It has no email (private) and no counts. Optional
-        fields are omitted when the user has not set them (conventions 4.3).
-      required: [id, username, followedByMe]
+        What anyone signed in can see of a user. It has no email (private) and no post count yet.
+        Optional fields are omitted when the user has not set them (conventions 4.3).
+      required: [id, username, followedByMe, followerCount, followingCount]
       properties:
         id:
           type: string
@@ -593,6 +597,18 @@ components:
           description: |
             `true` when the signed-in user follows this person. `false` on the caller's own profile.
             It says nothing about the other direction: whether this person follows the caller.
+        followerCount:
+          type: integer
+          minimum: 0
+          description: |
+            How many people follow this person: the exact number at the time of the read, `0` included.
+            The app formats it.
+        followingCount:
+          type: integer
+          minimum: 0
+          description: |
+            How many people this person follows: the exact number at the time of the read, `0`
+            included. The app formats it.
     Problem:
       type: object
       description: An RFC 9457 problem with Pixora's extensions (conventions section 4.5).
