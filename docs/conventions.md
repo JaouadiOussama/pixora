@@ -2,7 +2,7 @@
 
 How code and APIs look in every Pixora repository: names, the layout of a service and of the Angular app, coding rules, and the API rules every endpoint follows. How work is done (branches, PRs, tests, CI) is in [engineering-guidelines.md](engineering-guidelines.md).
 
-Decisions: [ADR-0015](decisions/0015-package-by-feature.md) (code layout), [ADR-0016](decisions/0016-api-conventions.md) (API conventions), [ADR-0005](decisions/0005-technology-versions.md) (modern Angular patterns), [ADR-0007](decisions/0007-kafka-kraft-with-transactional-outbox.md) (events).
+Decisions: [ADR-0015](decisions/0015-package-by-feature.md) (code layout), [ADR-0016](decisions/0016-api-conventions.md) (API conventions), [ADR-0005](decisions/0005-technology-versions.md) (modern Angular patterns), [ADR-0007](decisions/0007-kafka-kraft-with-transactional-outbox.md) (events), [ADR-0037](decisions/0037-limit-request-bodies.md) (body size).
 
 ## 1. Names at a glance
 
@@ -118,6 +118,7 @@ Rules for every HTTP API. [Spectral](https://github.com/stoplightio/spectral) ch
 - **Absent values are omitted**, not sent as `null`. Empty lists are sent as `[]`.
 - **Enums** are UPPER_SNAKE_CASE strings. Clients must accept values they don't know yet.
 - **Partial updates** use `PATCH` with JSON Merge Patch (RFC 7396, `application/merge-patch+json`). `PUT` replaces a whole resource or sets a relationship.
+- **A request body has at most 32 KB** (32,768 bytes), checked by the gateway for every method and content type. Each service sets the same limit on the JSON it parses (`spring.jackson.factory.constraints.read.max-document-length`). An operation whose largest valid body doesn't fit gets its own limit, stated in its contract ([ADR-0037](decisions/0037-limit-request-bodies.md)).
 - **Text users type** (names, bios, captions, comments) is cleaned and checked the same way in the app and the service ([ADR-0029](decisions/0029-user-entered-text-is-counted-in-grapheme-clusters.md)):
   - Multi-line fields store a line break as one `\n`; single-line fields allow none. Leading and trailing Unicode `White_Space` is trimmed; a field empty after trimming is removed, like `null`.
   - Control characters (other than `\n`), U+2028, U+2029, bidi embeddings, overrides and isolates (U+202A–U+202E, U+2066–U+2069) and unpaired surrogates get `INVALID_CHARACTERS`. Nothing else is stripped, and text is stored without Unicode normalization (no NFC or NFKC).
@@ -126,22 +127,23 @@ Rules for every HTTP API. [Spectral](https://github.com/stoplightio/spectral) ch
 
 ### 4.4 Status codes
 
-| Code                         | When                                                                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `200 OK`                     | Read or update with a response body                                                                          |
-| `201 Created`                | Created; the `Location` header points to the new resource                                                    |
-| `204 No Content`             | Success with nothing to return (`DELETE`, relationship `PUT`)                                                |
-| `400 Bad Request`            | Malformed or invalid input; field errors are listed in `errors`                                              |
-| `401 Unauthorized`           | Not logged in (the gateway never redirects `/api/**` requests)                                               |
-| `403 Forbidden`              | Logged in but not allowed                                                                                    |
-| `404 Not Found`              | Doesn't exist, or the caller isn't allowed to know it exists                                                 |
-| `409 Conflict`               | A business rule conflict: username taken, following yourself                                                 |
-| `412 Precondition Failed`    | The resource changed since the client read it (see 4.6)                                                      |
-| `415 Unsupported Media Type` | The body's `Content-Type` isn't one the operation accepts; on a `PATCH`, the response carries `Accept-Patch` |
-| `422 Unprocessable Content`  | An `Idempotency-Key` was reused with a different request body                                                |
-| `428 Precondition Required`  | An update without the required `If-Match` header, or with `If-Match: *`                                      |
-| `429 Too Many Requests`      | Rate limited by the gateway (per user, in Redis), with a `Retry-After` header                                |
-| `500` / `503`                | Unexpected error / a dependency is unavailable; never with internal details                                  |
+| Code                         | When                                                                                                                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `200 OK`                     | Read or update with a response body                                                                                                                                             |
+| `201 Created`                | Created; the `Location` header points to the new resource                                                                                                                       |
+| `204 No Content`             | Success with nothing to return (`DELETE`, relationship `PUT`)                                                                                                                   |
+| `400 Bad Request`            | Malformed or invalid input; field errors are listed in `errors`                                                                                                                 |
+| `401 Unauthorized`           | Not logged in (the gateway never redirects `/api/**` requests)                                                                                                                  |
+| `403 Forbidden`              | Logged in but not allowed                                                                                                                                                       |
+| `404 Not Found`              | Doesn't exist, or the caller isn't allowed to know it exists                                                                                                                    |
+| `409 Conflict`               | A business rule conflict: username taken, following yourself                                                                                                                    |
+| `412 Precondition Failed`    | The resource changed since the client read it (see 4.6)                                                                                                                         |
+| `413 Content Too Large`      | The request body is over 32 KB (32,768 bytes), or over the operation's own limit if its contract gives one (see 4.3). The gateway answers it, with the code `CONTENT_TOO_LARGE` |
+| `415 Unsupported Media Type` | The body's `Content-Type` isn't one the operation accepts; on a `PATCH`, the response carries `Accept-Patch`                                                                    |
+| `422 Unprocessable Content`  | An `Idempotency-Key` was reused with a different request body                                                                                                                   |
+| `428 Precondition Required`  | An update without the required `If-Match` header, or with `If-Match: *`                                                                                                         |
+| `429 Too Many Requests`      | Rate limited by the gateway (per user, in Redis), with a `Retry-After` header                                                                                                   |
+| `500` / `503`                | Unexpected error / a dependency is unavailable; never with internal details                                                                                                     |
 
 ### 4.5 Errors: RFC 9457 Problem Details
 
@@ -171,7 +173,7 @@ Every error response is `application/problem+json`:
 - **Cursor pagination everywhere:** `GET /api/v1/feed?limit=20&cursor=<opaque>` returns `{ "items": [...], "nextCursor": "<opaque>" }`. `nextCursor` is absent on the last page. The default `limit` is 20 and the maximum is 100. The cursor is opaque: clients never build or parse it. Each endpoint has a fixed order (for example newest first). Offset pagination (`?page=3`) is not used: on data that changes while you scroll it returns duplicates or skips items. Spring Data's keyset scrolling implements cursors.
 - **Optimistic concurrency on updates:** a resource that can be edited returns an `ETag`, built from the JPA `@Version` field. Two resources can have the same version, so where the URL doesn't name the resource (`/api/v1/me`), the value includes its id: `"<id>-<version>"`. Clients treat it as opaque. Updates must send `If-Match` with that value; a stale or malformed value gets `412`, a missing one `428`. `If-Match: *` counts as missing (`428`): it carries no version. This stops two tabs from silently overwriting each other.
 - **No conditional reads:** `/api/**` answers are `no-store` ([authentication.md](authentication.md#9-security-settings)), so browsers keep no copy to revalidate and clients don't send `If-None-Match`. Contracts don't list `304`.
-- **Order of the checks on a write:** `401`, `415`, `400` for a body that can't be read, `428`, `412`, then `400` with `errors` for invalid fields. Preconditions come after the normal request checks and before the content is processed ([RFC 9110 13.2.1](https://www.rfc-editor.org/rfc/rfc9110#section-13.2.1)), so a stale tab never sees field errors for an edit it can't save.
+- **Order of the checks on a write:** `401`, `403` for the CSRF token, `413`, `415`, `400` for a body that can't be read, `428`, `412`, then `400` with `errors` for invalid fields. Preconditions come after the normal request checks and before the content is processed ([RFC 9110 13.2.1](https://www.rfc-editor.org/rfc/rfc9110#section-13.2.1)), so a stale tab never sees field errors for an edit it can't save.
 - **Idempotent creation:** `POST /api/v1/posts` requires an `Idempotency-Key` header (a UUID generated by the client per user action). The same key with the same body returns the original response instead of creating a second post; the same key with a different body gets `422`. Keys are kept for 24 hours.
 - `GET`, `PUT` and `DELETE` are idempotent by definition (RFC 9110) and safe to retry.
 
