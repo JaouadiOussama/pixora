@@ -73,3 +73,115 @@ test("shouldRequireBothFollowCountsOnUserProfile", async () => {
     }),
   );
 });
+
+const followLists = [
+  "/api/v1/users/{username}/followers",
+  "/api/v1/users/{username}/following",
+];
+
+// A JSON Schema for an object that has all of these properties, each matching its own schema.
+const object = (properties) => ({
+  type: "object",
+  required: Object.keys(properties),
+  properties,
+});
+
+const requiredExactly = (...names) => ({
+  type: "array",
+  items: { enum: names },
+  minItems: names.length,
+  uniqueItems: true,
+});
+
+// The same expectation for the GET of both follow lists.
+const onBothFollowLists = (operation) =>
+  at(
+    ["paths"],
+    object(
+      Object.fromEntries(
+        followLists.map((path) => [path, object({ get: operation })]),
+      ),
+    ),
+  );
+
+test("shouldRequireItemsAndNotNextCursorOnAUserPage", async () => {
+  await assertContractMatches(
+    at(
+      ["components", "schemas", "UserPage"],
+      object({
+        required: requiredExactly("items"),
+        properties: object({
+          items: object({ type: { const: "array" } }),
+          nextCursor: object({ type: { const: "string" } }),
+        }),
+      }),
+    ),
+  );
+});
+
+test("shouldRequireOnlyIdAndUsernameOnAUserSummary", async () => {
+  const fields = ["id", "username", "displayName", "photo"];
+
+  await assertContractMatches(
+    at(
+      ["components", "schemas", "UserSummary"],
+      object({
+        required: requiredExactly("id", "username"),
+        properties: {
+          type: "object",
+          required: fields,
+          propertyNames: { enum: fields },
+        },
+      }),
+    ),
+  );
+});
+
+test("shouldPageBothFollowListsWithTheSharedParameters", async () => {
+  const parameter = (name, schema) => ({
+    contains: object({
+      name: { const: name },
+      in: { const: "query" },
+      schema: object(schema),
+    }),
+  });
+
+  await assertContractMatches(
+    onBothFollowLists(
+      object({
+        parameters: {
+          type: "array",
+          allOf: [
+            parameter("limit", {
+              type: { const: "integer" },
+              minimum: { const: 1 },
+              maximum: { const: 100 },
+              default: { const: 20 },
+            }),
+            parameter("cursor", { type: { const: "string" } }),
+          ],
+        },
+        responses: object({ 400: {}, 404: {} }),
+      }),
+    ),
+  );
+  await assertContractMatches(
+    at(["components", "parameters"], object({ Limit: {}, Cursor: {} })),
+  );
+});
+
+test("shouldShowAnEmptyPageAndTheOrderOnBothFollowLists", async () => {
+  await assertContractMatches(
+    onBothFollowLists(
+      object({
+        description: { type: "string", pattern: "most recent follow first" },
+        responses: object({
+          200: at(
+            ["content", "application/json", "examples", "empty", "value"],
+            { const: { items: [] } },
+          ),
+        }),
+      }),
+    ),
+  );
+});

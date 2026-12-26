@@ -3,9 +3,9 @@ info:
   title: Pixora user-service API
   version: 1.0.0
   description: |
-    Profiles of the signed-in user and of other users, and whom the signed-in user follows. The paths
-    are the public ones: the gateway forwards them to user-service as the routing map in conventions
-    section 4.2 describes.
+    Profiles of the signed-in user and of other users, who follows whom, and the signed-in user's own
+    follows. The paths are the public ones: the gateway forwards them to user-service as the routing
+    map in conventions section 4.2 describes.
     Errors follow RFC 9457 (conventions section 4.5).
   contact:
     name: Pixora
@@ -15,7 +15,7 @@ servers:
     description: The gateway, on the same origin as pixora-web.
 tags:
   - name: Users
-    description: Profiles, the signed-in user and whom they follow.
+    description: Profiles, the signed-in user and who follows whom.
 security:
   - sessionCookie: []
 paths:
@@ -320,13 +320,7 @@ paths:
         no account gets `404`, including one the sign-up rules would never allow: the parameter has no
         `pattern`, so the answer is never `400`.
       parameters:
-        - name: username
-          in: path
-          required: true
-          description: The username of the profile to read, in any capitals.
-          schema:
-            type: string
-          example: Sara.K
+        - $ref: "#/components/parameters/Username"
       responses:
         "200":
           description: The profile.
@@ -358,6 +352,76 @@ paths:
                     followedByMe: false
                     followerCount: 0
                     followingCount: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/ProfileNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/users/{username}/followers:
+    get:
+      operationId: listFollowers
+      tags: [Users]
+      summary: List who follows a user
+      description: |
+        The people who follow this user, the most recent follow first. Any signed-in user can read
+        anyone's list: every account is public in v1. The username is matched ignoring capitals, as in
+        `GET /api/v1/users/{username}`.
+
+        The list is paged (conventions 4.6). Following `nextCursor` to the last page shows nobody twice
+        and skips nobody who stays in the list the whole time. Someone who follows in the meantime
+        appears only when the list is read again from the first page.
+
+        The checks run in this order: the session (`401`), `limit` and `cursor` (`400`), then the
+        username (`404`).
+      parameters:
+        - $ref: "#/components/parameters/Username"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          $ref: "#/components/responses/UserPage"
+        "400":
+          $ref: "#/components/responses/InvalidPageRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/ProfileNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/users/{username}/following:
+    get:
+      operationId: listFollowing
+      tags: [Users]
+      summary: List whom a user follows
+      description: |
+        The people this user follows, the most recent follow first. Any signed-in user can read
+        anyone's list: every account is public in v1. The username is matched ignoring capitals, as in
+        `GET /api/v1/users/{username}`.
+
+        The list is paged (conventions 4.6). Following `nextCursor` to the last page shows nobody twice
+        and skips nobody who stays in the list the whole time. Someone who follows in the meantime
+        appears only when the list is read again from the first page.
+
+        The checks run in this order: the session (`401`), `limit` and `cursor` (`400`), then the
+        username (`404`).
+      parameters:
+        - $ref: "#/components/parameters/Username"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          $ref: "#/components/responses/UserPage"
+        "400":
+          $ref: "#/components/responses/InvalidPageRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -440,6 +504,31 @@ components:
         type: string
         format: uuid
       example: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f81
+    Username:
+      name: username
+      in: path
+      required: true
+      description: The user's username, in any capitals.
+      schema:
+        type: string
+      example: Sara.K
+    Limit:
+      name: limit
+      in: query
+      description: The most items the page can hold.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      description: |
+        The `nextCursor` of the page before, exactly as received; absent for the first page. It is
+        opaque: clients never build or parse it.
+      schema:
+        type: string
   securitySchemes:
     sessionCookie:
       type: apiKey
@@ -609,6 +698,38 @@ components:
           description: |
             How many people this person follows: the exact number at the time of the read, `0`
             included. The app formats it.
+    UserSummary:
+      type: object
+      description: |
+        A user in a list: what it takes to show them and open their profile. Optional fields are
+        omitted when the user has not set them (conventions 4.3).
+      required: [id, username]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The user's id. Treat it as an opaque string.
+        username:
+          type: string
+          description: The username in lower case.
+        displayName:
+          type: string
+          description: The name the user chose to show. Absent until they set one.
+        photo:
+          $ref: "#/components/schemas/Photo"
+    UserPage:
+      type: object
+      description: One page of a list of users (conventions 4.6).
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: The users on this page, in the list's order. `[]` when there is nobody.
+          items:
+            $ref: "#/components/schemas/UserSummary"
+        nextCursor:
+          type: string
+          description: Send it as `cursor` to get the next page. Absent on the last page.
     Problem:
       type: object
       description: An RFC 9457 problem with Pixora's extensions (conventions section 4.5).
@@ -673,6 +794,52 @@ components:
         type: integer
         minimum: 1
   responses:
+    UserPage:
+      description: One page of the list.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/UserPage"
+          examples:
+            morePages:
+              summary: A page of two (`limit=2`) with more to come. The second user set nothing.
+              value:
+                items:
+                  - id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f82
+                    username: lina.b
+                    displayName: Lina B.
+                    photo:
+                      url: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3e/400.jpg
+                      smallUrl: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3e/128.jpg
+                  - id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f81
+                    username: tom_87
+                nextCursor: b3BhcXVlLWN1cnNvcg
+            lastPage:
+              summary: The last page, so there is no `nextCursor`.
+              value:
+                items:
+                  - id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f83
+                    username: omar
+            empty:
+              summary: Nobody is in the list.
+              value:
+                items: []
+    InvalidPageRequest:
+      description: |
+        `limit` isn't a number from 1 to 100, or `cursor` can't be read. There is no `errors`: no field
+        of a body is wrong.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: The limit must be a number from 1 to 100.
+            instance: /api/v1/users/sara.k/followers
+            code: BAD_REQUEST
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     Unauthorized:
       description: The request has no valid session. The gateway never redirects `/api/**` requests.
       content:
