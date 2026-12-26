@@ -90,3 +90,19 @@ rules:
           anyOf:
             - required: [example]
             - required: [examples]
+
+  pixora-request-body-413:
+    description: An operation with a request body has a 413 response (conventions 4.4, ADR-0037).
+    message: "Add a 413 response: the gateway refuses a body over the limit."
+    severity: error
+    given: $.paths[*][get,put,post,delete,patch]
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          if:
+            required: [requestBody]
+          then:
+            properties:
+              responses:
+                required: ["413"]

@@ -96,9 +96,10 @@ paths:
         passes the checks and changes the profile returns the new `ETag`.
 
         The checks run in this order, and the first one that fails answers: the session (`401`), the
-        content type (`415`), a body that cannot be read (`400` `BAD_REQUEST`), the `If-Match` header
-        (`428`, then `412`), then the fields (`400` `VALIDATION_FAILED`). So a stale tab gets `412`, not
-        field errors for an edit it could not save anyway (conventions 4.6).
+        size of the body (`413`), the content type (`415`), a body that cannot be read (`400`
+        `BAD_REQUEST`), the `If-Match` header (`428`, then `412`), then the fields (`400`
+        `VALIDATION_FAILED`). So a stale tab gets `412`, not field errors for an edit it could not save
+        anyway (conventions 4.6).
       parameters:
         - name: If-Match
           in: header
@@ -151,6 +152,8 @@ paths:
           $ref: "#/components/responses/CsrfTokenInvalid"
         "412":
           $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
         "428":
@@ -184,11 +187,11 @@ paths:
         There is no `If-Match`: the photo is replaced as a whole, and the last save wins. The save does
         change the `ETag` of `GET /api/v1/me`, so a `PATCH /api/v1/me` sent with an older one gets `412`.
 
-        The checks run in this order: the session (`401`), the content type (`415`), the body (`400`
-        `BAD_REQUEST`, then `VALIDATION_FAILED`), the upload (`404`, `409`), a free processing slot
-        (`503`), then the file and the crop (`400`). Once processing has started, a save that is refused or
-        fails **uses up the upload**, so the client requests a new one. A `503` because processing is busy
-        does not: send the same request again after `Retry-After`.
+        The checks run in this order: the session (`401`), the size of the body (`413`), the content
+        type (`415`), the body (`400` `BAD_REQUEST`, then `VALIDATION_FAILED`), the upload (`404`,
+        `409`), a free processing slot (`503`), then the file and the crop (`400`). Once processing has
+        started, a save that is refused or fails **uses up the upload**, so the client requests a new one.
+        A `503` because processing is busy does not: send the same request again after `Retry-After`.
       requestBody:
         required: true
         content:
@@ -229,6 +232,8 @@ paths:
           $ref: "#/components/responses/UploadNotFound"
         "409":
           $ref: "#/components/responses/UploadExpired"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
         "415":
           $ref: "#/components/responses/JsonRequired"
         "429":
@@ -300,6 +305,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/CsrfTokenInvalid"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
         "415":
           $ref: "#/components/responses/JsonRequired"
         "429":
@@ -1171,6 +1178,22 @@ components:
             detail: The profile changed since you read it.
             instance: /api/v1/me
             code: PRECONDITION_FAILED
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    ContentTooLarge:
+      description: |
+        The body is over 32 KB (32,768 bytes). The gateway refuses it, and the request never reaches
+        the service. There is no `Retry-After`: sending the same body again can't work.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Content Too Large
+            status: 413
+            detail: The body can be at most 32 KB.
+            instance: /api/v1/me
+            code: CONTENT_TOO_LARGE
             traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     UnsupportedMediaType:
       description: The `Content-Type` is not `application/merge-patch+json`. The `Accept-Patch` header says which patch format the operation accepts.
