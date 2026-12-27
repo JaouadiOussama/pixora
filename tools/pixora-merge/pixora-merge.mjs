@@ -58,6 +58,29 @@ const ghJson = (path) =>
 const git = (dir, ...args) => sh("git", ["-C", dir, ...args]);
 
 /**
+ * The paths the PR changes: what the path rules in policy.mjs look at. A rename lists both its
+ * old and new path, and `-z` keeps a non-ASCII path as it is instead of quoting it.
+ */
+export function changedPaths(dir, base, sha) {
+  // Not sh(): its trim() would cut leading whitespace from the first path of the -z output.
+  return execFileSync(
+    "git",
+    [
+      "-C",
+      dir,
+      "diff",
+      "--name-only",
+      "--no-renames",
+      "-z",
+      `${base}...${sha}`,
+    ],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  )
+    .split("\0")
+    .filter(Boolean);
+}
+
+/**
  * The paths marked `linguist-generated` or `linguist-vendored` (ADR-0028) in the `.gitattributes`
  * of commit `sha`, not of the checkout in `dir` (which is on main, so it misses a `.gitattributes`
  * the PR adds or changes). The size rule doesn't count them.
@@ -391,9 +414,7 @@ export async function main(argv = process.argv.slice(2), log = console.log) {
       `The PR head moved while checking (${fetched.slice(0, 7)} != ${headSha.slice(0, 7)}): run again.`,
     );
   const base = `origin/${defaultBranch}`;
-  const files = git(opts.dir, "diff", "--name-only", `${base}...${headSha}`)
-    .split("\n")
-    .filter(Boolean);
+  const files = changedPaths(opts.dir, base, headSha);
   const numstat = git(opts.dir, "diff", "--numstat", `${base}...${headSha}`);
   const uncounted = uncountedPaths(
     opts.dir,
