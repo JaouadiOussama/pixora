@@ -185,3 +185,47 @@ test("shouldShowAnEmptyPageAndTheOrderOnBothFollowLists", async () => {
     ),
   );
 });
+
+// ADR-0037: the gateway refuses the body, so the answer is the same on every operation.
+test("shouldDescribeContentTooLargeAsTheGatewayAnswersIt", async () => {
+  await assertContractMatches(
+    at(
+      ["components", "responses", "ContentTooLarge"],
+      object({
+        description: { type: "string", pattern: "32,768 bytes" },
+        content: at(
+          ["application/problem+json", "example"],
+          object({
+            type: { const: "about:blank" },
+            status: { const: 413 },
+            code: { const: "CONTENT_TOO_LARGE" },
+          }),
+        ),
+      }),
+    ),
+  );
+  // No headers at all, so no Retry-After: sending the same body again can't work.
+  await assertContractMatches(
+    at(["components", "responses", "ContentTooLarge"], {
+      not: { required: ["headers"] },
+    }),
+  );
+});
+
+test("shouldCheckTheSizeBetweenTheCsrfTokenAndTheContentType", async () => {
+  const description = {
+    type: "string",
+    pattern:
+      "\\(`401`\\),\\s+the\\s+CSRF\\s+token\\s+\\(`403`\\),\\s+the\\s+size\\s+of\\s+the\\s+body\\s+\\(`413`\\),\\s+the\\s+content\\s+type",
+  };
+
+  await assertContractMatches(
+    at(
+      ["paths"],
+      object({
+        "/api/v1/me": object({ patch: object({ description }) }),
+        "/api/v1/me/photo": object({ put: object({ description }) }),
+      }),
+    ),
+  );
+});

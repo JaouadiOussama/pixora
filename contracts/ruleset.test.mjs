@@ -222,3 +222,17 @@ test("rejects an operation without a summary", async () => {
   delete spec.paths["/api/v1/me"].get.summary;
   await assertRejected(spec, "pixora-operation-summary");
 });
+
+test("rejects a request body without a 413", async () => {
+  const spec = validSpec();
+  spec.paths["/api/v1/me"].patch = {
+    ...structuredClone(spec.paths["/api/v1/me"].get),
+    operationId: "updateCurrentUser",
+    requestBody: {
+      content: {
+        "application/json": { schema: { type: "object" }, example: {} },
+      },
+    },
+  };
+  await assertRejected(spec, "pixora-request-body-413");
+});
