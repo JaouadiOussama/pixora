@@ -1,6 +1,6 @@
 # Photo upload and serving workflow
 
-Decisions: [ADR-0009: S3 API for photo storage, SeaweedFS in dev](decisions/0009-s3-api-with-seaweedfs-in-dev.md), [ADR-0030: profile photos](decisions/0030-profile-photos.md), [ADR-0032: the checks before decoding](decisions/0032-photo-checks-before-decoding.md), [ADR-0033: only lossy WebP](decisions/0033-lossy-webp-only.md), [ADR-0035: reading the EXIF orientation](decisions/0035-read-only-the-exif-orientation.md) and [ADR-0036: the limits on JPEG segments](decisions/0036-limit-jpeg-segments.md).
+Decisions: [ADR-0009: S3 API for photo storage, SeaweedFS in dev](decisions/0009-s3-api-with-seaweedfs-in-dev.md), [ADR-0030: profile photos](decisions/0030-profile-photos.md), [ADR-0032: the checks before decoding](decisions/0032-photo-checks-before-decoding.md), [ADR-0033: only lossy WebP](decisions/0033-lossy-webp-only.md), [ADR-0035: reading the EXIF orientation](decisions/0035-read-only-the-exif-orientation.md), [ADR-0036: the limits on JPEG segments](decisions/0036-limit-jpeg-segments.md) and [ADR-0038: processing on platform threads](decisions/0038-process-photos-on-platform-threads.md).
 
 ## 1. The idea
 
@@ -62,7 +62,7 @@ sequenceDiagram
     P-->>W: 201 Created (the post)
 ```
 
-- 1 to 10 photos per post, processed on virtual threads within the decoding permits of section 4.
+- 1 to 10 photos per post, each processed on its own platform thread, within the decoding permits of section 4.
 - Two sizes per photo: the feed size (1080 px wide) and the thumbnail (320 px wide). If processing gets too slow, it moves to an asynchronous step (post status `PROCESSING`) through a new ADR.
 
 ## 4. Rules
@@ -84,7 +84,7 @@ These hold for every photo, post or profile.
 - **Presigned URLs:** 5 minutes, one per file, with content type and length signed, so the browser can't upload something else or something bigger. The service still checks the stored size before reading the file.
 - **Ownership:** an upload can be used only by the user who requested it, and only once. A save that is refused once the decoding permit is held (format, pixel cap, crop, decoding) uses up the upload too, if it is still `PENDING` (a photo that a concurrent save made `CURRENT` stays `CURRENT`); a save sent twice gets the current profile.
 - **Rate limit:** upload requests per user per hour are limited ([authentication.md section 9](authentication.md#9-security-settings)); the count and the insert run under a lock on the user's profile row, so parallel requests can't all pass it. Since every save that takes the decoding permit uses up an upload, that limit also bounds the work and the storage one user can cause.
-- **Processing runs in the request** that uses the upload, on virtual threads. If it gets too slow, it moves to an asynchronous step through a new ADR.
+- **Processing runs in the request** that uses the upload: the request waits for the result. The work itself runs on a **platform thread**, started once the permit is held, never on a virtual thread ([ADR-0038](decisions/0038-process-photos-on-platform-threads.md)). Decoding doesn't block, so on virtual threads a slow photo could stall every other request, and its own time limit. If processing gets too slow, it moves to an asynchronous step through a new ADR.
 
 ## 5. Set, replace and remove a profile photo
 
