@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   evaluate,
   parseMarker,
@@ -18,6 +18,7 @@ import {
   verdictsOn,
 } from "./policy.mjs";
 import {
+  changedPaths,
   ciState,
   countLines,
   parseArgs,
@@ -171,6 +172,47 @@ test("security, DBA and architect are required for their areas", () => {
   assert.deepEqual(
     roles(["README.md"], { title: "build: bump the wrapper (PIXO-3)" }),
     ["code-reviewer", "security"],
+  );
+});
+
+test("a changed .gitattributes in any folder requires the Architect", () => {
+  for (const path of [".gitattributes", "src/x/.gitattributes"]) {
+    const roles = requiredRoles({
+      title: basePr.title,
+      files: [path],
+      lines: 100,
+    });
+    assert.deepEqual(
+      [...roles.keys()].sort(),
+      ["architect", "code-reviewer"],
+      path,
+    );
+  }
+});
+
+test("only a file named .gitattributes requires the Architect", () => {
+  const roles = requiredRoles({
+    title: basePr.title,
+    files: [
+      "src/a.java",
+      "docs/web.gitattributes",
+      "docs/.gitattributes.md",
+      "src/.gitattributes/a.txt",
+    ],
+    lines: 100,
+  });
+  assert.deepEqual([...roles.keys()], ["code-reviewer"]);
+});
+
+test("a .gitattributes change without the Architect's approval is refused and names the file", () => {
+  const d = evaluate(
+    facts({ files: ["src/x/A.java", "src/x/.gitattributes"] }),
+  );
+  assert.equal(d.ok, false);
+  assert.equal(d.reasons.length, 1);
+  assert.match(
+    d.reasons[0],
+    /Missing approval from architect .* changes src\/x\/\.gitattributes/,
   );
 });
 
@@ -413,6 +455,84 @@ test("a big file marked linguist-vendored passes the size check, the same file u
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/** Commits `base` on main and runs `change` on a branch `pr`; `fn` gets the repo. Files are { path: content }. */
+function withPrRepo(base, change, fn) {
+  const dir = mkdtempSync(join(tmpdir(), "pixora-merge-test-"));
+  const git = (...args) =>
+    execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+  const write = (files) => {
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), content);
+    }
+  };
+  const commit = (message) => {
+    git("add", "-A");
+    git("commit", "--quiet", "-m", message);
+  };
+  try {
+    git("init", "--quiet", "--initial-branch=main");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
+    write(base);
+    commit("base");
+    git("checkout", "--quiet", "-b", "pr");
+    change({ git, write });
+    commit("pr");
+    return fn({ dir, git });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("the changed files include a renamed-away path and a non-ASCII folder as they are", () => {
+  withPrRepo(
+    { "src/x/.gitattributes": "* -linguist-generated\n" },
+    ({ git, write }) => {
+      git("mv", "src/x/.gitattributes", "src/x/notes.txt");
+      write({ "src/\u00e9/.gitattributes": "* linguist-generated\n" });
+    },
+    ({ dir }) => {
+      assert.deepEqual(changedPaths(dir, "main", "pr").sort(), [
+        "src/x/.gitattributes",
+        "src/x/notes.txt",
+        "src/\u00e9/.gitattributes",
+      ]);
+    },
+  );
+});
+
+test("a PR marking the Maven wrapper as generated passes with the Architect, and the wrapper isn't counted", () => {
+  const lines = (n) => "x\n".repeat(n);
+  withPrRepo(
+    { "README.md": "base\n" },
+    ({ write }) =>
+      write({
+        mvnw: lines(600),
+        "mvnw.cmd": lines(400),
+        "App.java": lines(100),
+        ".gitattributes":
+          "mvnw linguist-generated\nmvnw.cmd linguist-generated\n",
+      }),
+    ({ dir, git }) => {
+      const files = changedPaths(dir, "main", "pr");
+      const skipped = uncountedPaths(dir, git("rev-parse", "pr"), files);
+      const counted = countLines(git("diff", "--numstat", "main...pr"), (p) =>
+        skipped.has(p),
+      );
+      assert.equal(counted, 102);
+      const reviews = [approve("code-reviewer")];
+      const without = evaluate(facts({ files, lines: counted, reviews }));
+      assert.match(without.reasons.join(), /Missing approval from architect/);
+      reviews.push(approve("architect"));
+      assert.deepEqual(
+        evaluate(facts({ files, lines: counted, reviews })).reasons,
+        [],
+      );
+    },
+  );
 });
 
 test("CI state from check runs and statuses", () => {

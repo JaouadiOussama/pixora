@@ -37,7 +37,11 @@ const CI_PATHS = [
 ];
 const MIGRATION_PATHS = [/(^|\/)db\/migration\//];
 // The Architect writes ADRs, so docs/decisions/ is not here: an author never approves its own work.
-const ARCHITECTURE_PATHS = [/^contracts\//];
+const ARCHITECTURE_PATHS = [
+  /^contracts\//,
+  // It decides what the size rule skips, so it can hide code from the Architect's 400-line approval.
+  /(^|\/)\.gitattributes$/,
+];
 
 /** Which review roles must approve the head commit, and why. */
 export function requiredRoles({ title, files, lines }) {
