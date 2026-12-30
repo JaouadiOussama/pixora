@@ -136,11 +136,11 @@ Rules for every HTTP API. [Spectral](https://github.com/stoplightio/spectral) ch
 | `401 Unauthorized`           | Not logged in (the gateway never redirects `/api/**` requests)                                                                                                                  |
 | `403 Forbidden`              | Logged in but not allowed                                                                                                                                                       |
 | `404 Not Found`              | Doesn't exist, or the caller isn't allowed to know it exists                                                                                                                    |
-| `409 Conflict`               | A business rule conflict: username taken, following yourself                                                                                                                    |
+| `409 Conflict`               | A conflict with a business rule (username taken, following yourself) or with a request still running (4.6)                                                                      |
 | `412 Precondition Failed`    | The resource changed since the client read it (see 4.6)                                                                                                                         |
 | `413 Content Too Large`      | The request body is over 32 KB (32,768 bytes), or over the operation's own limit if its contract gives one (see 4.3). The gateway answers it, with the code `CONTENT_TOO_LARGE` |
 | `415 Unsupported Media Type` | The body's `Content-Type` isn't one the operation accepts; on a `PATCH`, the response carries `Accept-Patch`                                                                    |
-| `422 Unprocessable Content`  | An `Idempotency-Key` was reused with a different request body                                                                                                                   |
+| `422 Unprocessable Content`  | An `Idempotency-Key` that already made a post came with a different request body                                                                                                |
 | `428 Precondition Required`  | An update without the required `If-Match` header, or with `If-Match: *`                                                                                                         |
 | `429 Too Many Requests`      | Rate limited by the gateway (per user, in Redis), with a `Retry-After` header                                                                                                   |
 | `500` / `503`                | Unexpected error / a dependency is unavailable; never with internal details                                                                                                     |
@@ -164,7 +164,8 @@ Every error response is `application/problem+json`:
 - Standard members: `type`, `title`, `status`, `detail`, `instance`. `type` is `about:blank` when the status code says it all; otherwise it identifies the problem type in the hub's problem catalog (`contracts/problem-types.md`, created with the first specific error). With `about:blank`, `code` still names the problem (`UNAUTHENTICATED`, `PROFILE_NOT_FOUND`); when nothing more specific fits, it is the status name in UPPER_SNAKE_CASE (`PRECONDITION_FAILED`, `UNSUPPORTED_MEDIA_TYPE`). A `400` for a body that can't be read is `BAD_REQUEST`, with no `errors`.
 - Pixora extensions:
   - `code`: a stable, machine-readable code (UPPER_SNAKE_CASE). Angular chooses the message to show from it, never from `detail`.
-  - `errors`: for `400`, the list of field errors: `[{ "field": "username", "code": "TOO_SHORT", "message": "..." }]`.
+  - `errors`: for `400`, the list of field errors: `[{ "field": "username", "code": "TOO_SHORT", "message": "..." }]`. An item of a list is named by its place, from 0: `uploadIds[2]`.
+  - `postId`: on the `422` and `404` of `POST /api/v1/posts`, the post that the `Idempotency-Key` already made (4.6). The app opens it.
   - `traceId`: the OpenTelemetry trace id, to find the request in Jaeger.
 - Each service has **one global exception handler** in `config/`, built on Spring's `ProblemDetail`. Stack traces, SQL and class names never reach a response.
 
@@ -174,7 +175,7 @@ Every error response is `application/problem+json`:
 - **Optimistic concurrency on updates:** a resource that can be edited returns an `ETag`, built from the JPA `@Version` field. Two resources can have the same version, so where the URL doesn't name the resource (`/api/v1/me`), the value includes its id: `"<id>-<version>"`. Clients treat it as opaque. Updates must send `If-Match` with that value; a stale or malformed value gets `412`, a missing one `428`. `If-Match: *` counts as missing (`428`): it carries no version. This stops two tabs from silently overwriting each other.
 - **No conditional reads:** `/api/**` answers are `no-store` ([authentication.md](authentication.md#9-security-settings)), so browsers keep no copy to revalidate and clients don't send `If-None-Match`. Contracts don't list `304`.
 - **Order of the checks on a write:** `401`, `403` for the CSRF token, `413`, `415`, `400` for a body that can't be read, `428`, `412`, then `400` with `errors` for invalid fields. Preconditions come after the normal request checks and before the content is processed ([RFC 9110 13.2.1](https://www.rfc-editor.org/rfc/rfc9110#section-13.2.1)), so a stale tab never sees field errors for an edit it can't save.
-- **Idempotent creation:** `POST /api/v1/posts` requires an `Idempotency-Key` header (a UUID generated by the client per user action). The same key with the same body returns the original response instead of creating a second post; the same key with a different body gets `422`. Keys are kept for 24 hours.
+- **Idempotent creation:** `POST /api/v1/posts` requires an `Idempotency-Key` header, a UUID the client makes once per post and sends with every try until the post exists. Once the key has made a post, the same body returns that post instead of creating a second one, and a different body gets `422` with the `postId`. While a share is running, another one gets `409` with `Retry-After`. A try that made no post frees its key. Keys are kept for 24 hours ([ADR-0039](decisions/0039-photo-posts.md#2-sharing-one-key-per-post-being-made)).
 - `GET`, `PUT` and `DELETE` are idempotent by definition (RFC 9110) and safe to retry.
 
 ## 5. Event conventions

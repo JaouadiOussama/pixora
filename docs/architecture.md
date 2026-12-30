@@ -63,8 +63,9 @@ The service boundaries above are the starting point; the exact list of endpoints
 ## 3. Cross-cutting rules
 
 - **One database per service**, all on one PostgreSQL server (the dev laptop has limited disk). A service never reads another service's database.
-- **Async first.** State changes are published as Kafka events through a **transactional outbox**. See [events.md](events.md).
+- **Async first.** State changes are published as Kafka events through a **transactional outbox**, from the first story that has a consumer for them. See [events.md](events.md).
 - **Sync calls** (service to service, REST) only when needed, always with Resilience4j (timeout, retry, circuit breaker), and they forward the user's JWT.
+- **The app joins data of two services** when it only needs it to show a page: a post carries its `authorId`, and the app reads the username and photo from user-service, up to 50 users in one call ([ADR-0039](decisions/0039-photo-posts.md#7-reading-the-app-joins-the-author)).
 - **No service discovery or config server** (no Eureka, no Spring Cloud Config). Docker Compose service names and environment variables are enough.
 - **No shared code library.** Services share **contracts** (OpenAPI, AsyncAPI) from this hub, never Java code.
 - **Contract tests** check every service against the contracts in this hub.
@@ -90,7 +91,7 @@ Keycloak, with the gateway acting as a **BFF**. Tokens never reach the browser. 
 
 ## 6. Storage and search
 
-- **Photos:** the code talks only to the **S3 API** (AWS SDK v2). SeaweedFS runs in dev, Garage is the fallback, and the production store is chosen in D8. Uploads go straight from the browser to storage with presigned URLs. Two buckets, `uploads` and `media`, shared by post-service and user-service, each writing only its own key prefix; the gateway serves `media` at `/media/**`. Workflow: [media.md](media.md). Decisions: [ADR-0009](decisions/0009-s3-api-with-seaweedfs-in-dev.md), [ADR-0030](decisions/0030-profile-photos.md).
+- **Photos:** the code talks only to the **S3 API** (AWS SDK v2). SeaweedFS runs in dev, Garage is the fallback, and the production store is chosen in D8. Uploads go straight from the browser to storage with presigned URLs. Two buckets, `uploads` and `media`, shared by post-service and user-service, each writing only its own key prefix; the gateway serves `media` at `/media/**`. Workflow: [media.md](media.md). Decisions: [ADR-0009](decisions/0009-s3-api-with-seaweedfs-in-dev.md), [ADR-0030](decisions/0030-profile-photos.md), [ADR-0039](decisions/0039-photo-posts.md).
 - **Search:** **Elasticsearch**, fed by events, rebuildable through alias swaps. Workflow: [search.md](search.md). Decision: [ADR-0010](decisions/0010-elasticsearch-for-search.md).
 
 ## 7. Technology versions
