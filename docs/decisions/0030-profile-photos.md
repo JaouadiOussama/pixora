@@ -1,6 +1,6 @@
 # 0030. Profile photos: user-service owns them, the browser sends the crop, the server makes the files
 
-- Status: Accepted (section 4: the checks before decoding and the memory budget amended by [0032](0032-photo-checks-before-decoding.md); step 6, the EXIF orientation, by [0035](0035-read-only-the-exif-orientation.md); the kind of thread by [0038](0038-process-photos-on-platform-threads.md))
+- Status: Accepted (section 4: the checks before decoding and the memory budget amended by [0032](0032-photo-checks-before-decoding.md); step 6, the EXIF orientation, by [0035](0035-read-only-the-exif-orientation.md); the kind of thread by [0038](0038-process-photos-on-platform-threads.md); post-service's keys in sections 1 and 7 by [0039](0039-photo-posts.md))
 - Date: 2026-12-16
 
 ## Context

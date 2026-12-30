@@ -66,7 +66,7 @@ JSON, described per topic in AsyncAPI (`contracts/asyncapi/`). Every event has t
 
 ## 6. Initial event catalog (proposal)
 
-The final list is set in the AsyncAPI contracts, task by task.
+The final list is set in the AsyncAPI contracts, task by task. **None of these is published yet:** an event, and its service's outbox, come with the first story that consumes it. That story also loads what already exists, through a paged export like the one in [search.md section 5](search.md#5-rebuilding-an-index).
 
 | Event                                      | Producer           | Main consumers                                   |
 | ------------------------------------------ | ------------------ | ------------------------------------------------ |

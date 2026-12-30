@@ -24,7 +24,7 @@ Angular 22, TypeScript strict + strict templates, Node 26, Vitest + Angular Test
 - **Routing:** functional guards, resolvers and interceptors.
 - **Errors and loading:** every screen that loads data shows a loading state, an empty state and an error state.
 - **Accessibility (WCAG 2.2 AA):** semantic HTML first; every input has a label; every photo has `alt` text; everything works with the keyboard and has a visible focus; colour contrast meets AA.
-- **Photos:** use the sizes the API gives (320 px for grids, 1080 px for the post view), `loading="lazy"` below the fold, with `width`/`height` set to avoid layout shift.
+- **Photos:** use the two URLs the API gives (`smallUrl` for grids, `url` for the post view), `loading="lazy"` below the fold, with `width`/`height` set to avoid layout shift.
 
 ## Testing
 
