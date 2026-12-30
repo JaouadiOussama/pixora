@@ -165,6 +165,7 @@ Every error response is `application/problem+json`:
 - Pixora extensions:
   - `code`: a stable, machine-readable code (UPPER_SNAKE_CASE). Angular chooses the message to show from it, never from `detail`.
   - `errors`: for `400`, the list of field errors: `[{ "field": "username", "code": "TOO_SHORT", "message": "..." }]`. An item of a list is named by its place, from 0: `uploadIds[2]`.
+  - `postId`: on the `422` and `404` of `POST /api/v1/posts`, the post that the `Idempotency-Key` already made (4.6). The app opens it.
   - `traceId`: the OpenTelemetry trace id, to find the request in Jaeger.
 - Each service has **one global exception handler** in `config/`, built on Spring's `ProblemDetail`. Stack traces, SQL and class names never reach a response.
 

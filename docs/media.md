@@ -69,8 +69,8 @@ The reasons and the exact answers are in [ADR-0039](decisions/0039-photo-posts.m
 
 - **Sharing twice makes one post.** The app keeps one `Idempotency-Key` for the post being made, until it exists ([conventions 4.6](conventions.md#46-pagination-concurrency-and-retries)).
 - **Each upload is processed at most once.** A good photo stays `READY`, so the next try continues from there: after a refused photo, or when the 60 seconds are over.
-- **Refused photos:** no post is created, and `errors` names every refused photo by its place (`uploadIds[2]`). Only those uploads are used up.
-- **Sizes:** both keep the whole photo and never scale it up. `large.jpg` fits in 1080 wide and 2400 high. `small.jpg` has at most 480 px on its shorter side and 1440 on the longer; the profile grid cuts its square from it. The API gives the large file's `width` and `height`.
+- **Refused photos:** no post is created, and `errors` names every refused photo by its place (`uploadIds[2]`). Only those uploads are used up, and the next try gives the same reason without processing them again.
+- **Sizes:** both keep the whole photo and never scale it up. `large.jpg` fits in 1080 wide and 2400 high. `small.jpg` has at most 480 px on its shorter side and 1440 on the longer; the profile grid cuts its square from it. Both are made from the decoded photo: for a very wide one, the small file is the larger. The API gives the large file's `width` and `height`.
 - **Delete:** `DELETE /api/v1/posts/{postId}` deletes the post's row and makes its photos `RETIRED` in one transaction. Cleanup deletes the files.
 - **Events:** `PostCreated` and `PostDeleted` come with their first consumer ([events.md section 6](events.md#6-initial-event-catalog-proposal)).
 
@@ -93,7 +93,7 @@ These hold for every photo, post or profile.
 - **The original upload is not kept.**
 - **Presigned URLs:** 5 minutes, one per file, with content type and length signed, so the browser can't upload something else or something bigger. The service still checks the stored size before reading the file.
 - **Ownership:** an upload can be used only by the user who requested it, and only once. In post-service, an upload is used up once its processing starts, unless the photo is good (section 3). In user-service, a save that is refused once the decoding permit is held (format, pixel cap, crop, decoding) uses up the upload too, if it is still `PENDING` (a photo that a concurrent save made `CURRENT` stays `CURRENT`); a save sent twice gets the current profile.
-- **Rate limit:** upload requests per user per hour are limited ([authentication.md section 9](authentication.md#9-security-settings)); the count and the insert run under a lock per user, so parallel requests can't all pass it. Since processing a photo uses up its upload (post-service keeps a good one, but never processes it again), that limit also bounds the work and the storage one user can cause.
+- **Rate limit:** upload requests per user per hour are limited ([authentication.md section 9](authentication.md#9-security-settings)); the count and the insert run under a lock per user, so parallel requests can't all pass it. Since processing a photo uses up its upload (post-service keeps a good one, but never processes it again), that limit also bounds the work and the storage one user can cause. post-service also limits the time: no photo starts for a user whose photos of the last hour held a permit for 10 minutes ([ADR-0039](decisions/0039-photo-posts.md#3-the-limits-per-user-in-any-hour-150-photos-and-10-minutes-of-processing)).
 - **Processing runs in the request** that uses the upload: the request waits for the result. The work itself runs on a **platform thread**, started once the permit is held, never on a virtual thread ([ADR-0038](decisions/0038-process-photos-on-platform-threads.md)). Decoding doesn't block, so on virtual threads a slow photo could stall every other request, and its own time limit. If processing gets too slow, it moves to an asynchronous step through a new ADR.
 
 ## 5. Set, replace and remove a profile photo
@@ -148,7 +148,7 @@ Neither service lists a bucket: every file is named after a `photo` or `profile_
 - **post-service**, every hour ([ADR-0039](decisions/0039-photo-posts.md#9-cleanup-by-rows)):
   - deletes the raw and both `media` files of every row that is not `USED` and is older than 1 hour (uploads nobody used, failed shares, deleted posts), then the row;
   - deletes the raw file of every `USED` row older than 1 hour that still has one;
-  - deletes idempotency keys older than 24 hours, and those held for over 3 minutes without a result.
+  - deletes idempotency keys older than 24 hours, and those without a post older than 5 minutes.
 - **user-service: nothing deletes a row's files while the row can still be used**, so only the job deletes files; requests only change a row's status. A row is unusable after an hour: its presigned URL has expired (5 minutes), set-photo refuses it (30 minutes) and any request on it has given up (60 seconds). Every hour the job:
   - deletes the raw and both `media` files of every row that is not `CURRENT` and is older than 1 hour (a failed request may have written them), then the row;
   - deletes the raw file of every `CURRENT` row older than 1 hour that still has one, and records `raw_deleted_at`.
