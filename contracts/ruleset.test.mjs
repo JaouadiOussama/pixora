@@ -12,6 +12,7 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const spectral = join(here, "../node_modules/.bin/spectral");
 const ruleset = join(here, ".spectral.yaml");
 const userService = join(here, "openapi/user-service.yaml");
+const postService = join(here, "openapi/post-service.yaml");
 
 // Lints a file with the hub's ruleset and returns every result. Spectral exits non-zero when it
 // finds an error, and prints a summary next to the results, so they are read from a file.
@@ -125,6 +126,10 @@ test("accepts the fixture contract", async () => {
 
 test("accepts the user-service contract without errors or warnings", async () => {
   assert.deepEqual(await lintFile(userService), []);
+});
+
+test("accepts the post-service contract without errors or warnings", async () => {
+  assert.deepEqual(await lintFile(postService), []);
 });
 
 test("rejects a path outside /api/v1/", async () => {
