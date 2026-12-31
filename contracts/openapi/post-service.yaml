@@ -59,7 +59,7 @@ paths:
                 $ref: "#/components/schemas/PhotoUpload"
               example:
                 uploadId: 01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d
-                url: https://storage.example.com/uploads/posts/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=5d41402abc4b2a76b9719d911017c592
+                url: https://storage.example.com/uploads/posts/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=5d41402abc4b2a76b9719d911017c592
         "400":
           $ref: "#/components/responses/PhotoUploadInvalid"
         "401":

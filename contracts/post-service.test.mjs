@@ -69,6 +69,22 @@ test("shouldAnswerAnUploadWithItsIdAndAPresignedUrlValidFor5Minutes", async () =
   );
 });
 
+// A real presigned URL names the headers it signs (media.md section 4).
+test("shouldShowTheSignedContentTypeAndLengthInTheExampleUrl", async () => {
+  await assertContractMatches(
+    onTheUploadRequest(
+      at(
+        ["responses", "200", "content", "application/json", "example", "url"],
+        {
+          type: "string",
+          pattern:
+            "[?&]X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&",
+        },
+      ),
+    ),
+  );
+});
+
 test("shouldRefuseAWrongTypeAndAFileOver10MbWithTheProfilePhotoCodes", async () => {
   const refusal = (field, code) =>
     object({
