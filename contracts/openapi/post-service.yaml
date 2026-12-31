@@ -1,0 +1,320 @@
+openapi: 3.1.0
+info:
+  title: Pixora post-service API
+  version: 1.0.0
+  description: |
+    Photo posts. The paths are the public ones: the gateway forwards them to post-service as the
+    routing map in conventions section 4.2 describes.
+    Errors follow RFC 9457 (conventions section 4.5).
+  contact:
+    name: Pixora
+    url: https://github.com/JaouadiOussama/pixora
+servers:
+  - url: /
+    description: The gateway, on the same origin as pixora-web.
+tags:
+  - name: Posts
+    description: Photo posts and the uploads of their photos.
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/posts/uploads:
+    post:
+      operationId: createPostPhotoUpload
+      tags: [Posts]
+      summary: Request an upload for a post photo
+      description: |
+        The first step of sharing a photo
+        ([ADR-0039](https://github.com/JaouadiOussama/pixora/blob/main/docs/decisions/0039-photo-posts.md)).
+        **One request is for one photo**: a post with ten photos asks ten times, so each photo has its
+        own answer. The client declares the file it wants to upload and gets a presigned URL. It then
+        sends the file with a `PUT` to that URL, straight to object storage, within **5 minutes**. The
+        content type and the length are signed, so the `PUT` must send exactly the declared
+        `contentType` and `size`. The URL needs no session cookie or CSRF token. A post can use an
+        upload for **30 minutes** after this request, and an upload goes into one post only.
+
+        This does not create a post. The declared values are only a first check: the content of the
+        file is checked when the post is created.
+
+        A user gets at most **150 uploads in any hour**. Only a request answered with `200` counts, and
+        its upload counts whatever becomes of it.
+
+        The checks run in this order: the session (`401`), the CSRF token (`403`), the size of the body
+        (`413`), the content type (`415`), the body (`400`), then the limit (`429`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoUploadRequest"
+            example:
+              contentType: image/jpeg
+              size: 2483027
+      responses:
+        "200":
+          description: The upload to send the file to.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoUpload"
+              example:
+                uploadId: 01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d
+                url: https://storage.example.com/uploads/posts/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=5d41402abc4b2a76b9719d911017c592
+        "400":
+          $ref: "#/components/responses/PhotoUploadInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfTokenInvalid"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/JsonRequired"
+        "429":
+          $ref: "#/components/responses/PhotoUploadLimitReached"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: SESSION
+      description: The httpOnly session cookie the gateway sets at login (authentication.md section 9).
+  schemas:
+    PhotoUploadRequest:
+      type: object
+      description: The photo file the client is about to upload.
+      required: [contentType, size]
+      additionalProperties: false
+      properties:
+        contentType:
+          type: string
+          description: The media type of the file, one of `image/jpeg`, `image/png` or `image/webp`.
+          example: image/jpeg
+        size:
+          type: integer
+          minimum: 1
+          description: The exact size of the file in bytes, at most 10 MB (10485760 bytes).
+          example: 2483027
+    PhotoUpload:
+      type: object
+      required: [uploadId, url]
+      properties:
+        uploadId:
+          type: string
+          format: uuid
+          description: Identifies the upload when the post is created. Treat it as an opaque string.
+        url:
+          type: string
+          format: uri
+          description: The presigned URL to `PUT` the file to. Use it as given and keep it out of logs.
+    Problem:
+      type: object
+      description: An RFC 9457 problem with Pixora's extensions (conventions section 4.5).
+      required: [title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Identifies the problem type; `about:blank` when the status code says it all.
+          default: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+          description: A human-readable explanation. Clients choose their message from `code`, never from this.
+        instance:
+          type: string
+          description: The path of the request.
+        code:
+          type: string
+          description: A stable, machine-readable code in UPPER_SNAKE_CASE.
+        traceId:
+          type: string
+          description: The OpenTelemetry trace id, to find the request in Jaeger.
+        errors:
+          type: array
+          description: On a `400` that comes from invalid fields, one entry per invalid field. Absent otherwise.
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      description: One invalid field of a request.
+      required: [field, code]
+      properties:
+        field:
+          type: string
+          description: The path of the field in the request body.
+        code:
+          type: string
+          description: |
+            A stable, machine-readable code in UPPER_SNAKE_CASE; clients choose their message from it and must
+            accept codes they don't know yet. The codes are listed in
+            [problem-types.md](https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed).
+        message:
+          type: string
+          description: A human-readable explanation, for logs. Clients choose their message from `code`.
+  headers:
+    RetryAfter:
+      description: Seconds to wait before retrying.
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  responses:
+    PhotoUploadInvalid:
+      description: |
+        No upload is created. Either a field is invalid (`VALIDATION_FAILED`, one entry in `errors` per
+        field, see the [problem catalog](https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed)),
+        or the body is not a JSON object (`BAD_REQUEST`, no `errors`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            unsupportedType:
+              summary: The file is a GIF.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed
+                title: Validation failed
+                status: 400
+                detail: One or more fields are invalid.
+                instance: /api/v1/posts/uploads
+                code: VALIDATION_FAILED
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                errors:
+                  - field: contentType
+                    code: UNSUPPORTED_TYPE
+                    message: The photo must be a JPEG, PNG or WebP image.
+            tooLarge:
+              summary: The file is over 10 MB.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed
+                title: Validation failed
+                status: 400
+                detail: One or more fields are invalid.
+                instance: /api/v1/posts/uploads
+                code: VALIDATION_FAILED
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                errors:
+                  - field: size
+                    code: TOO_LARGE
+                    message: The photo can be at most 10 MB.
+            notAnObject:
+              summary: The body is not JSON, or is JSON that is not an object.
+              value:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: The body must be a JSON object.
+                instance: /api/v1/posts/uploads
+                code: BAD_REQUEST
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    Unauthorized:
+      description: The request has no valid session. The gateway never redirects `/api/**` requests.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            detail: Sign in to use this endpoint.
+            instance: /api/v1/posts/uploads
+            code: UNAUTHENTICATED
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    CsrfTokenInvalid:
+      description: The gateway refused the write because the CSRF token is missing or invalid; the request never reached the service.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#csrf-token-invalid
+            title: CSRF token missing or invalid
+            status: 403
+            detail: The X-XSRF-TOKEN header is missing or doesn't match the XSRF-TOKEN cookie.
+            instance: /api/v1/posts/uploads
+            code: CSRF_TOKEN_INVALID
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    ContentTooLarge:
+      description: |
+        The body is over 32 KB (32,768 bytes). The gateway refuses it, and the request never reaches
+        the service. There is no `Retry-After`: sending the same body again can't work.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Content Too Large
+            status: 413
+            detail: The body can be at most 32 KB.
+            instance: /api/v1/posts/uploads
+            code: CONTENT_TOO_LARGE
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    JsonRequired:
+      description: The `Content-Type` is not `application/json`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Unsupported Media Type
+            status: 415
+            detail: Send the body as application/json.
+            instance: /api/v1/posts/uploads
+            code: UNSUPPORTED_MEDIA_TYPE
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    PhotoUploadLimitReached:
+      description: |
+        The caller already got 150 uploads in the last hour, or is rate limited by the gateway.
+        `Retry-After` says when to try again.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            detail: Too many photo uploads, retry later.
+            instance: /api/v1/posts/uploads
+            code: RATE_LIMITED
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    InternalServerError:
+      description: An unexpected error. The response never carries internal details.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Internal Server Error
+            status: 500
+            instance: /api/v1/posts/uploads
+            code: INTERNAL_ERROR
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    ServiceUnavailable:
+      description: A dependency of the service is unavailable.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Service Unavailable
+            status: 503
+            instance: /api/v1/posts/uploads
+            code: SERVICE_UNAVAILABLE
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
