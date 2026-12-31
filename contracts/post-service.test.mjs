@@ -17,6 +17,8 @@ const assertContractMatches = (schema) =>
 
 const onTheUploadRequest = (operation) =>
   at(["paths", "/api/v1/posts/uploads", "post"], operation);
+const onPostRead = (operation) =>
+  at(["paths", "/api/v1/posts/{postId}", "get"], operation);
 
 const jsonBody = (schema) =>
   at(["content", "application/json", "schema"], schema);
@@ -164,5 +166,97 @@ test("shouldDescribeContentTooLargeAsTheGatewayAnswersIt", async () => {
 test("shouldCheckTheSizeBetweenTheCsrfTokenAndTheContentType", async () => {
   await assertContractMatches(
     onTheUploadRequest(object({ description: sizeCheckedBeforeContentType })),
+  );
+});
+
+const problem = "application/problem+json";
+const mentions = (...patterns) => ({
+  type: "string",
+  allOf: patterns.map((pattern) => ({ pattern })),
+});
+const onlyFields = (required) => ({
+  required: requiredExactly(...required),
+  properties: {
+    type: "object",
+    required,
+    propertyNames: { enum: required },
+  },
+});
+
+test("shouldCarryOnlyTheAuthorIdAndOneToTenPhotosOnAPost", async () => {
+  const side = object({ type: { const: "integer" }, minimum: { const: 1 } });
+
+  await assertContractMatches(
+    at(
+      ["components", "schemas"],
+      object({
+        Post: object(onlyFields(["id", "authorId", "createdAt", "photos"])),
+        PostPhoto: object(onlyFields(["url", "smallUrl", "width", "height"])),
+      }),
+    ),
+  );
+  await assertContractMatches(
+    at(
+      ["components", "schemas"],
+      object({
+        Post: at(
+          ["properties"],
+          object({
+            createdAt: object({ format: { const: "date-time" } }),
+            photos: object({
+              minItems: { const: 1 },
+              maxItems: { const: 10 },
+            }),
+          }),
+        ),
+        PostPhoto: at(["properties"], object({ width: side, height: side })),
+      }),
+    ),
+  );
+});
+
+test("shouldListEveryAnswerOfReadingAPost", async () => {
+  const statuses = "200 401 404 429 500 503".split(" ");
+
+  await assertContractMatches(
+    onPostRead(
+      object({
+        responses: {
+          type: "object",
+          required: statuses,
+          propertyNames: { enum: statuses },
+        },
+      }),
+    ),
+  );
+});
+
+test("shouldAnswerAnUnknownOrMalformedPostIdWithPostNotFound", async () => {
+  await assertContractMatches(
+    onPostRead(
+      object({
+        parameters: {
+          type: "array",
+          contains: object({
+            name: { const: "postId" },
+            // No format: a value that isn't a UUID is a 404, not a 400.
+            schema: { type: "object", not: { required: ["format"] } },
+          }),
+        },
+        responses: at(
+          ["404"],
+          object({
+            description: mentions("isn't\\s+a\\s+UUID"),
+            content: at([problem, "example"], {
+              ...object({
+                type: { const: "about:blank" },
+                code: { const: "POST_NOT_FOUND" },
+              }),
+              not: { required: ["postId"] },
+            }),
+          }),
+        ),
+      }),
+    ),
   );
 });

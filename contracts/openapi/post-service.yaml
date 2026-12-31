@@ -76,6 +76,45 @@ paths:
           $ref: "#/components/responses/InternalServerError"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/posts/{postId}:
+    get:
+      operationId: getPost
+      tags: [Posts]
+      summary: Read a post
+      description: |
+        Any signed-in user can read any post. A post carries the author's id and nothing else about
+        them: the app reads the author from user-service
+        ([ADR-0039, section 7](https://github.com/JaouadiOussama/pixora/blob/main/docs/decisions/0039-photo-posts.md#7-reading-the-app-joins-the-author)).
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          description: The id of the post, a UUID.
+          schema:
+            type: string
+          example: 01932b70-1a2b-7c3d-8e4f-5a6b7c8d9e0f
+      responses:
+        "200":
+          description: The post.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Post"
+              examples:
+                onePhoto:
+                  $ref: "#/components/examples/PostWithOnePhoto"
+                severalPhotos:
+                  $ref: "#/components/examples/PostWithSeveralPhotos"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/PostNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
 components:
   securitySchemes:
     sessionCookie:
@@ -111,6 +150,51 @@ components:
           type: string
           format: uri
           description: The presigned URL to `PUT` the file to. Use it as given and keep it out of logs.
+    Post:
+      type: object
+      required: [id, authorId, createdAt, photos]
+      properties:
+        id:
+          type: string
+          format: uuid
+        authorId:
+          type: string
+          format: uuid
+          description: The id of the user who shared the post. Treat it as an opaque string.
+        createdAt:
+          type: string
+          format: date-time
+          description: When the post was shared, in UTC.
+        photos:
+          type: array
+          description: The photos of the post, in order.
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/PostPhoto"
+    PostPhoto:
+      type: object
+      description: |
+        One photo, whole and not cropped. Both URLs are relative to the app. Use them as given and
+        never build them.
+      required: [url, smallUrl, width, height]
+      properties:
+        url:
+          type: string
+          format: uri-reference
+          description: The large JPEG.
+        smallUrl:
+          type: string
+          format: uri-reference
+          description: The small JPEG.
+        width:
+          type: integer
+          minimum: 1
+          description: The width of the large JPEG in pixels.
+        height:
+          type: integer
+          minimum: 1
+          description: The height of the large JPEG in pixels.
     Problem:
       type: object
       description: An RFC 9457 problem with Pixora's extensions (conventions section 4.5).
@@ -166,7 +250,65 @@ components:
       schema:
         type: integer
         minimum: 1
+  examples:
+    PostWithOnePhoto:
+      summary: A post with one photo.
+      value:
+        id: 01932b70-1a2b-7c3d-8e4f-5a6b7c8d9e0f
+        authorId: 9b2f6f0e-3c1a-4d8b-9f2e-5a7c1d4e8b30
+        createdAt: "2026-12-27T09:15:00Z"
+        photos:
+          - url: /media/posts/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d/large.jpg
+            smallUrl: /media/posts/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d/small.jpg
+            width: 1080
+            height: 1440
+    PostWithSeveralPhotos:
+      summary: A post with two photos.
+      value:
+        id: 01932b72-3c4d-7e5f-9a6b-7c8d9e0f1a2b
+        authorId: 9b2f6f0e-3c1a-4d8b-9f2e-5a7c1d4e8b30
+        createdAt: "2026-12-28T18:40:12Z"
+        photos:
+          - url: /media/posts/01932b71-2b3c-7d4e-8f5a-6b7c8d9e0f1a/large.jpg
+            smallUrl: /media/posts/01932b71-2b3c-7d4e-8f5a-6b7c8d9e0f1a/small.jpg
+            width: 1080
+            height: 608
+          - url: /media/posts/01932b71-4e5f-7a6b-9c7d-8e9f0a1b2c3d/large.jpg
+            smallUrl: /media/posts/01932b71-4e5f-7a6b-9c7d-8e9f0a1b2c3d/small.jpg
+            width: 1080
+            height: 1440
   responses:
+    PostNotFound:
+      description: No post has this id. An id that isn't a UUID gets the same answer.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: This post doesn't exist.
+            instance: /api/v1/posts/01932b70-1a2b-7c3d-8e4f-5a6b7c8d9e0f
+            code: POST_NOT_FOUND
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    TooManyRequests:
+      description: The caller is rate limited by the gateway.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            detail: Too many requests, retry later.
+            instance: /api/v1/posts/01932b70-1a2b-7c3d-8e4f-5a6b7c8d9e0f
+            code: RATE_LIMITED
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     PhotoUploadInvalid:
       description: |
         No upload is created. Either a field is invalid (`VALIDATION_FAILED`, one entry in `errors` per
