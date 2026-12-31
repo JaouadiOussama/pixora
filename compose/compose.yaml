@@ -1,7 +1,7 @@
 # Pixora dev stack: PostgreSQL, Redis, S3 object storage, Keycloak with the `pixora` realm imported, the gateway,
-# user-service and web.
+# user-service, post-service and web.
 # Start: copy .env.example to .env, fill in every value (compose refuses to start while one is missing), then `docker compose up -d --wait`.
-# user-service and web are reachable on the Compose network only; the browser reaches the gateway and, to upload, the storage.
+# user-service, post-service and web are reachable on the Compose network only; the browser reaches the gateway and, to upload, the storage.
 name: pixora
 
 # The Java images have bash and no curl: open the port with bash, as for Keycloak below.
@@ -27,6 +27,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in compose/.env}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in compose/.env}
       PIXORA_USER_DB_PASSWORD: ${PIXORA_USER_DB_PASSWORD:?set PIXORA_USER_DB_PASSWORD in compose/.env}
+      PIXORA_POST_DB_PASSWORD: ${PIXORA_POST_DB_PASSWORD:?set PIXORA_POST_DB_PASSWORD in compose/.env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -223,6 +224,35 @@ services:
       JWT_ISSUER_URI: http://keycloak.localhost:8180/realms/pixora
     healthcheck: *spring-healthcheck
 
+  post-service:
+    # Use a local image with POST_SERVICE_IMAGE=pixora-post-service:local (compose/README.md).
+    image: ${POST_SERVICE_IMAGE:-ghcr.io/jaouadioussama/pixora-post-service:main}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+    # Room for two photos being decoded at once (ADR-0039 section 5).
+    mem_limit: 2560m
+    extra_hosts:
+      - "s3.localhost:172.30.57.11"
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx768m
+      S3_ENDPOINT: http://s3.localhost:8333
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY: post-service
+      S3_SECRET_KEY: ${S3_POST_SERVICE_SECRET_KEY:?set S3_POST_SERVICE_SECRET_KEY in compose/.env}
+      S3_UPLOADS_BUCKET: uploads
+      S3_MEDIA_BUCKET: media
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/pixora_post
+      SPRING_DATASOURCE_USERNAME: pixora_post
+      SPRING_DATASOURCE_PASSWORD: ${PIXORA_POST_DB_PASSWORD:?set PIXORA_POST_DB_PASSWORD in compose/.env}
+      # The same issuer as for user-service.
+      JWT_ISSUER_URI: http://keycloak.localhost:8180/realms/pixora
+    healthcheck: *spring-healthcheck
+
   web:
     # Use a local image with WEB_IMAGE=pixora-web:local (compose/README.md).
     image: ${WEB_IMAGE:-ghcr.io/jaouadioussama/pixora-web:main}
@@ -242,6 +272,8 @@ services:
         condition: service_healthy
       user-service:
         condition: service_healthy
+      post-service:
+        condition: service_healthy
       web:
         condition: service_healthy
     extra_hosts:
@@ -257,6 +289,7 @@ services:
       KEYCLOAK_ISSUER_URI: http://keycloak.localhost:8180/realms/pixora
       PIXORA_BFF_SECRET: ${PIXORA_BFF_SECRET:?set PIXORA_BFF_SECRET in compose/.env}
       USER_SERVICE_URL: http://user-service:8080
+      POST_SERVICE_URL: http://post-service:8080
       WEB_URL: http://web:8080
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in compose/.env}
@@ -288,6 +321,8 @@ configs:
          "credentials": [{"accessKey": "admin", "secretKey": "${S3_ADMIN_SECRET_KEY:?set S3_ADMIN_SECRET_KEY in compose/.env}"}]},
         {"name": "user-service", "actions": ["Read:uploads/profiles/*", "Write:uploads/profiles/*", "Read:media/profiles/*", "Write:media/profiles/*"],
          "credentials": [{"accessKey": "user-service", "secretKey": "${S3_USER_SERVICE_SECRET_KEY:?set S3_USER_SERVICE_SECRET_KEY in compose/.env}"}]},
+        {"name": "post-service", "actions": ["Read:uploads/posts/*", "Write:uploads/posts/*", "Read:media/posts/*", "Write:media/posts/*"],
+         "credentials": [{"accessKey": "post-service", "secretKey": "${S3_POST_SERVICE_SECRET_KEY:?set S3_POST_SERVICE_SECRET_KEY in compose/.env}"}]},
         {"name": "gateway", "actions": ["Read:media"],
          "credentials": [{"accessKey": "gateway", "secretKey": "${S3_GATEWAY_SECRET_KEY:?set S3_GATEWAY_SECRET_KEY in compose/.env}"}]}
       ]}
