@@ -18,6 +18,90 @@ tags:
 security:
   - sessionCookie: []
 paths:
+  /api/v1/posts:
+    post:
+      operationId: createPost
+      tags: [Posts]
+      summary: Share uploaded photos as a post
+      description: |
+        Makes one post from 1 to 10 uploads, whose files were already sent. The order of `uploadIds` is
+        the order of the photos. All or nothing: one refused photo means no post
+        ([ADR-0039](https://github.com/JaouadiOussama/pixora/blob/main/docs/decisions/0039-photo-posts.md)).
+
+        **One key per post being made.** Make one `Idempotency-Key` when the user starts a new post,
+        and send that same key with every try, whatever changed, until the post exists or the user
+        leaves. So a retry never makes a second post. **Only success keeps the key**: any other answer
+        frees it. Keys are kept for 24 hours, also when their post is deleted.
+
+        The checks run in this order: the session (`401`), the CSRF token (`403`), the size of the body
+        (`413`), the content type (`415`), the body and the key (`400` `BAD_REQUEST`), the fields
+        (`400` `VALIDATION_FAILED`), what the key already did (`201`, `422`, `404`, `409`), all the
+        uploads (`400`), then the photos (`429`, `503`, `400`).
+
+        **Which uploads stay usable.** An upload can be used for 30 minutes after it was requested.
+        After a refusal of a field or of an upload, nothing was processed. A photo that was processed
+        and is good stays usable for the next try. A refused or failed one is used up: upload another
+        file, or the same one again.
+
+        **Retrying.** On `409`, or `503` with `Retry-After`, send the same request again after that
+        time, for up to 3 minutes. The request answers within 60 seconds.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: A UUID that the client makes once for each new post.
+          schema:
+            type: string
+            format: uuid
+          example: 6f1c2b9a-4d3e-4a7b-8c5d-1e2f3a4b5c6d
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostCreateRequest"
+            example:
+              uploadIds: [01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3d]
+      responses:
+        "201":
+          description: The new post, or the post that this key already made from the same content.
+          headers:
+            Location:
+              required: true
+              description: The path of the post.
+              schema:
+                type: string
+                format: uri-reference
+              example: /api/v1/posts/01932b70-1a2b-7c3d-8e4f-5a6b7c8d9e0f
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Post"
+              examples:
+                onePhoto:
+                  $ref: "#/components/examples/PostWithOnePhoto"
+        "400":
+          $ref: "#/components/responses/PostInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfTokenInvalid"
+        "404":
+          $ref: "#/components/responses/CreatedPostDeleted"
+        "409":
+          $ref: "#/components/responses/ShareInProgress"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/JsonRequired"
+        "422":
+          $ref: "#/components/responses/IdempotencyKeyReused"
+        "429":
+          $ref: "#/components/responses/ProcessingLimitReached"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ShareUnavailable"
   /api/v1/posts/uploads:
     post:
       operationId: createPostPhotoUpload
@@ -150,6 +234,20 @@ components:
           type: string
           format: uri
           description: The presigned URL to `PUT` the file to. Use it as given and keep it out of logs.
+    PostCreateRequest:
+      type: object
+      required: [uploadIds]
+      additionalProperties: false
+      properties:
+        uploadIds:
+          type: array
+          description: The uploads of the photos, in the order they appear in the post, none twice.
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
     Post:
       type: object
       required: [id, authorId, createdAt, photos]
@@ -221,6 +319,12 @@ components:
         traceId:
           type: string
           description: The OpenTelemetry trace id, to find the request in Jaeger.
+        postId:
+          type: string
+          format: uuid
+          description: |
+            Only on the `422` and `404` of `POST /api/v1/posts`: the post that the `Idempotency-Key`
+            already made. The app opens it.
         errors:
           type: array
           description: On a `400` that comes from invalid fields, one entry per invalid field. Absent otherwise.
@@ -233,7 +337,9 @@ components:
       properties:
         field:
           type: string
-          description: The path of the field in the request body.
+          description: |
+            The path of the field in the request body. An item of a list is named by its place, from 0:
+            `uploadIds[2]`.
         code:
           type: string
           description: |
@@ -278,6 +384,90 @@ components:
             width: 1080
             height: 1440
   responses:
+    PostInvalid:
+      description: |
+        No post is made. Either the request can't be read (`BAD_REQUEST`, no `errors`): the body is not
+        a JSON object, or the `Idempotency-Key` is missing or not a UUID. Or a field or a photo is
+        refused (`VALIDATION_FAILED`, see the [problem catalog](https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed)):
+
+        - **Fields:** no uploads (`TOO_FEW`), more than 10 (`TOO_MANY`), the same one twice
+          (`DUPLICATE`), a missing or malformed value (`INVALID_TYPE`) or a member the operation
+          doesn't take (`UNKNOWN_FIELD`).
+        - **Uploads and photos:** one entry in `errors` for **each** refused one, also in a post with
+          one photo. `field` is `uploadIds[2]` and `code` is `PHOTO_UNSUPPORTED`,
+          `UPLOAD_FILE_TOO_LARGE`, `UPLOAD_FILE_MISSING`, `UPLOAD_NOT_FOUND` (also someone else's) or
+          `UPLOAD_EXPIRED` (also already used).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            refusedPhotos:
+              summary: Two of five photos are refused.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed
+                title: Validation failed
+                status: 400
+                detail: One or more fields are invalid.
+                instance: /api/v1/posts
+                code: VALIDATION_FAILED
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                errors:
+                  - field: uploadIds[1]
+                    code: PHOTO_UNSUPPORTED
+                    message: The file can't be used as a photo.
+                  - field: uploadIds[3]
+                    code: UPLOAD_FILE_TOO_LARGE
+                    message: The file can be at most 10 MB.
+            sameUploadTwice:
+              summary: The same upload is listed twice.
+              value:
+                type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed
+                title: Validation failed
+                status: 400
+                detail: One or more fields are invalid.
+                instance: /api/v1/posts
+                code: VALIDATION_FAILED
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                errors:
+                  - field: uploadIds[1]
+                    code: DUPLICATE
+                    message: This upload is already in the list.
+            notAnObject:
+              summary: The body is not JSON, or is JSON that is not an object.
+              value:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: The body must be a JSON object.
+                instance: /api/v1/posts
+                code: BAD_REQUEST
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            noKey:
+              summary: The `Idempotency-Key` is missing or not a UUID.
+              value:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: Send an Idempotency-Key header with a UUID.
+                instance: /api/v1/posts
+                code: BAD_REQUEST
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    CreatedPostDeleted:
+      description: The key made a post that was deleted since, whatever the content. Nothing is shared again.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: This post was deleted.
+            instance: /api/v1/posts
+            code: POST_NOT_FOUND
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            postId: 01932b70-1a2b-7c3d-8e4f-5a6b7c8d9e0f
     PostNotFound:
       description: No post has this id. An id that isn't a UUID gets the same answer.
       content:
@@ -291,6 +481,82 @@ components:
             detail: This post doesn't exist.
             instance: /api/v1/posts/01932b70-1a2b-7c3d-8e4f-5a6b7c8d9e0f
             code: POST_NOT_FOUND
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    ShareInProgress:
+      description: |
+        Another share of this user is running, with this key or another one. After a crash, the key of
+        the lost try can hold this answer for up to 5 minutes.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#share-in-progress
+            title: Another share is running
+            status: 409
+            detail: Wait for your other post to be shared.
+            instance: /api/v1/posts
+            code: SHARE_IN_PROGRESS
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    IdempotencyKeyReused:
+      description: The key already made a post, from other content. No second post is made.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#idempotency-key-reused
+            title: Idempotency key already used
+            status: 422
+            detail: This key already made a post from other content.
+            instance: /api/v1/posts
+            code: IDEMPOTENCY_KEY_REUSED
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            postId: 01932b70-1a2b-7c3d-8e4f-5a6b7c8d9e0f
+    ProcessingLimitReached:
+      description: |
+        The caller's photos that started processing in the last hour already took 10 minutes, or the
+        caller is rate limited by the gateway. Photos already done stay usable. `Retry-After` says when
+        to try again.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            detail: Too many photos, retry later.
+            instance: /api/v1/posts
+            code: RATE_LIMITED
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    ShareUnavailable:
+      description: |
+        No post is made. When processing is busy, or the 60 seconds are over, the answer has
+        `Retry-After`: send the same request again, and it goes on from the photos already done. When
+        storage or another dependency failed, it comes without `Retry-After`.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying, sent only when retrying by itself can help.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Service Unavailable
+            status: 503
+            instance: /api/v1/posts
+            code: SERVICE_UNAVAILABLE
             traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     TooManyRequests:
       description: The caller is rate limited by the gateway.
