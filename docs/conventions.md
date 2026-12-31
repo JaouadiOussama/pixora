@@ -124,6 +124,7 @@ Rules for every HTTP API. [Spectral](https://github.com/stoplightio/spectral) ch
   - Control characters (other than `\n`), U+2028, U+2029, bidi embeddings, overrides and isolates (U+202A–U+202E, U+2066–U+2069) and unpaired surrogates get `INVALID_CHARACTERS`. Nothing else is stripped, and text is stored without Unicode normalization (no NFC or NFKC).
   - **A limit counts grapheme clusters**, what a person sees as one character (an emoji is one): `BreakIterator.getCharacterInstance()` in Java, never `@Size` or `String.length()`. Over the limit, or over a safety cap of 10 × the limit in code points, is `TOO_LONG`.
   - The contract's `maxLength` is that cap; the field's `description` states the real limit.
+  - **Hashtags** are found with one regex, the same in the app and the services, and compared by their NFKC_Casefold form ([ADR-0040](decisions/0040-hashtags.md)). The API returns only the caption.
 
 ### 4.4 Status codes
 

@@ -1,6 +1,6 @@
 # Search workflow
 
-Decision: [ADR-0010: Elasticsearch for search](decisions/0010-elasticsearch-for-search.md).
+Decisions: [ADR-0010: Elasticsearch for search](decisions/0010-elasticsearch-for-search.md), [ADR-0040: hashtags](decisions/0040-hashtags.md).
 
 ## 1. The idea
 
@@ -15,6 +15,8 @@ search-service is a **read model**. It doesn't own any business data: it listens
 
 Hashtag counts are not stored. They are computed with an aggregation on `posts`, so there is no counter to keep in sync.
 
+**Comparing hashtags:** `#Paris` and `#paris` are the same hashtag. The `hashtags` field has a normalizer with the `icu_normalizer` character filter (`nfkc_cf`, from the `analysis-icu` plugin), which converts the indexed hashtags and the searched one the same way. A hashtag written twice in a caption counts once for that post. The field also needs an `ignore_above`, because a hashtag has no length limit and an index term does ([ADR-0040](decisions/0040-hashtags.md)).
+
 ## 3. Indexing
 
 ```mermaid
@@ -27,7 +29,7 @@ sequenceDiagram
     participant ES as Elasticsearch
 
     US->>K: UserProfileCreated / UserProfileUpdated (via outbox)
-    PS->>K: PostCreated / PostDeleted (via outbox, hashtags already extracted)
+    PS->>K: PostCreated / PostDeleted (via outbox, PostCreated carries the hashtags)
     K->>SS: Events
     alt User event
         SS->>ES: Upsert the users document by userId
@@ -41,7 +43,7 @@ sequenceDiagram
 
 - **Idempotent by design:** every write is "set this document to this state" or "delete this document", so processing an event twice changes nothing. No `processed_event` table is needed.
 - **Order:** events for one user or one post arrive in order (Kafka key = aggregate id), so a delete can't be overtaken by its create.
-- **Hashtags** are extracted once, by post-service, and sent in `PostCreated`. search-service doesn't parse captions.
+- **Hashtags** are found by post-service, with the regex of [ADR-0040](decisions/0040-hashtags.md), when it writes `PostCreated` and when it exports older posts (section 5). It sends them as typed and doesn't store them. search-service doesn't parse captions.
 - **Follower counts** for ranking come later, from `UserFollowed` / `UserUnfollowed` (set as a value, not incremented).
 
 ## 4. Queries
