@@ -76,12 +76,13 @@ test("shouldListValidationFailedAs400WithItsFieldErrorCodes", async () => {
 });
 
 test("shouldListThePhotoUploadFieldCodes", async () => {
-  const entries = await readCatalog();
-  const { fieldCodes } = entries.find(
-    ({ anchor }) => anchor === "validation-failed",
-  );
-  for (const code of ["UNSUPPORTED_TYPE", "TOO_LARGE"]) {
-    assert.ok(fieldCodes.includes(code), `the table lists ${code}`);
+  const text = await readFile(catalogFile, "utf8");
+  for (const code of ["INVALID_TYPE", "UNSUPPORTED_TYPE", "TOO_LARGE"]) {
+    const row = text.split("\n").find((l) => l.startsWith(`| \`${code}\``));
+    assert.ok(row, `the table lists ${code}`);
+    for (const path of ["/api/v1/me/photo/uploads", "/api/v1/posts/uploads"]) {
+      assert.ok(row.includes(path), `${code} names ${path}`);
+    }
   }
 });
 
