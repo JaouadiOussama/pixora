@@ -36,14 +36,22 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
 
 **What the client does:** Show the message for each field's `code` under that field and keep what the user typed. A client accepts codes it doesn't know yet (it shows a generic message for the field).
 
-| Field `code`         | When                                                                                                                                                                                                                                                                                                                                                                  |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TOO_LONG`           | A text has more grapheme clusters than its limit, or more code points than the safety cap ([ADR-0029](../docs/decisions/0029-user-entered-text-is-counted-in-grapheme-clusters.md) step 6).                                                                                                                                                                           |
-| `INVALID_CHARACTERS` | A text has a character that is not allowed: a control character (other than `\n` in a multi-line field; a single-line field allows none), U+2028, U+2029, a bidi embedding, override or isolate, or an unpaired surrogate (ADR-0029 step 4).                                                                                                                          |
-| `INVALID_TYPE`       | A value is not of the expected type, for example a number where a string or `null` is expected, or a required value is missing or `null`. Also a photo `size` that is not a positive integer (`POST /api/v1/me/photo/uploads`, `POST /api/v1/posts/uploads`), and an `uploadId` that is not a UUID or a `crop` value that is not an integer (`PUT /api/v1/me/photo`). |
-| `UNKNOWN_FIELD`      | The body has a member the operation doesn't accept, for example `username` in `PATCH /api/v1/me`. `field` is the member's path, with dots for nested fields (`crop.depth` for a `depth` inside `crop`).                                                                                                                                                               |
-| `UNSUPPORTED_TYPE`   | The declared content type of a photo is not `image/jpeg`, `image/png` or `image/webp` (`POST /api/v1/me/photo/uploads`, `POST /api/v1/posts/uploads`).                                                                                                                                                                                                                |
-| `TOO_LARGE`          | The declared size of a photo is over 10 MB, 10 × 1024 × 1024 bytes (`POST /api/v1/me/photo/uploads`, `POST /api/v1/posts/uploads`).                                                                                                                                                                                                                                   |
+| Field `code`            | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `TOO_LONG`              | A text has more grapheme clusters than its limit, or more code points than the safety cap ([ADR-0029](../docs/decisions/0029-user-entered-text-is-counted-in-grapheme-clusters.md) step 6).                                                                                                                                                                                                                                                                              |
+| `INVALID_CHARACTERS`    | A text has a character that is not allowed: a control character (other than `\n` in a multi-line field; a single-line field allows none), U+2028, U+2029, a bidi embedding, override or isolate, or an unpaired surrogate (ADR-0029 step 4).                                                                                                                                                                                                                             |
+| `INVALID_TYPE`          | A value is not of the expected type, for example a number where a string or `null` is expected, or a required value is missing or `null`. Also a photo `size` that is not a positive integer (`POST /api/v1/me/photo/uploads`, `POST /api/v1/posts/uploads`), and an `uploadId` that is not a UUID or a `crop` value that is not an integer (`PUT /api/v1/me/photo`). On `POST /api/v1/posts`, `uploadIds` that is missing or not a list, or an item that is not a UUID. |
+| `UNKNOWN_FIELD`         | The body has a member the operation doesn't accept, for example `username` in `PATCH /api/v1/me`. `field` is the member's path, with dots for nested fields (`crop.depth` for a `depth` inside `crop`).                                                                                                                                                                                                                                                                  |
+| `UNSUPPORTED_TYPE`      | The declared content type of a photo is not `image/jpeg`, `image/png` or `image/webp` (`POST /api/v1/me/photo/uploads`, `POST /api/v1/posts/uploads`).                                                                                                                                                                                                                                                                                                                   |
+| `TOO_LARGE`             | The declared size of a photo is over 10 MB, 10 × 1024 × 1024 bytes (`POST /api/v1/me/photo/uploads`, `POST /api/v1/posts/uploads`).                                                                                                                                                                                                                                                                                                                                      |
+| `TOO_FEW`               | A list has fewer items than it needs: no `uploadIds` (`POST /api/v1/posts`).                                                                                                                                                                                                                                                                                                                                                                                             |
+| `TOO_MANY`              | A list has more items than it takes: over 10 `uploadIds` (`POST /api/v1/posts`).                                                                                                                                                                                                                                                                                                                                                                                         |
+| `DUPLICATE`             | An item of a list is there twice; `field` names the second one (`POST /api/v1/posts`).                                                                                                                                                                                                                                                                                                                                                                                   |
+| `PHOTO_UNSUPPORTED`     | An uploaded file is refused as in [photo-unsupported](#photo-unsupported) (`POST /api/v1/posts`).                                                                                                                                                                                                                                                                                                                                                                        |
+| `UPLOAD_FILE_TOO_LARGE` | An uploaded file is over 10 MB, as in [upload-file-too-large](#upload-file-too-large) (`POST /api/v1/posts`).                                                                                                                                                                                                                                                                                                                                                            |
+| `UPLOAD_FILE_MISSING`   | No file was uploaded, as in [upload-file-missing](#upload-file-missing) (`POST /api/v1/posts`).                                                                                                                                                                                                                                                                                                                                                                          |
+| `UPLOAD_NOT_FOUND`      | The caller has no such upload, as in [upload-not-found](#upload-not-found) (`POST /api/v1/posts`).                                                                                                                                                                                                                                                                                                                                                                       |
+| `UPLOAD_EXPIRED`        | The upload is too old or used up, as in [upload-expired](#upload-expired) (`POST /api/v1/posts`).                                                                                                                                                                                                                                                                                                                                                                        |
 
 ```json
 {
@@ -70,9 +78,9 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
 **Status:** 400
 **Title:** Unsupported photo
 
-**When:** `PUT /api/v1/me/photo`. The content of the file is not a JPEG, PNG or WebP photo, can't be decoded, has more than 50 megapixels or a side over 65,535 pixels, or has a structure we refuse (for example a lossless JPEG or WebP, or a JPEG with more than 100 scans). The full list is in [`docs/media.md` section 4](../docs/media.md#4-rules). An unusable colour profile does **not** refuse the photo. The file name and the declared content type don't count.
+**When:** `PUT /api/v1/me/photo`. The content of the file is not a JPEG, PNG or WebP photo, can't be decoded, has more than 50 megapixels or a side over 65,535 pixels, or has a structure we refuse (for example a lossless JPEG or WebP, or a JPEG with more than 100 scans). The full list is in [`docs/media.md` section 4](../docs/media.md#4-rules). An unusable colour profile does **not** refuse the photo. The file name and the declared content type don't count. On `POST /api/v1/posts` it is the `code` of an entry in `errors` of a `400` `VALIDATION_FAILED`; a later try with the same upload gets it again.
 
-**What the client does:** Keep the current photo and show the message for the file. The client tells the two cases apart from the file's first bytes. This upload is used up.
+**What the client does:** For a post, show the message on each refused photo. For the profile photo: Keep the current photo and show the message for the file. The client tells the two cases apart from the file's first bytes. This upload is used up.
 
 - Not a JPEG, PNG or WebP: "Choose a JPEG, PNG or WebP photo."
 - A JPEG, PNG or WebP we can't use: "This photo can't be used. Choose another one, or save it as a JPEG and try again."
@@ -117,9 +125,9 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
 **Status:** 400
 **Title:** No file uploaded
 
-**When:** `PUT /api/v1/me/photo`. Nothing was uploaded to the presigned URL of this `uploadId`.
+**When:** `PUT /api/v1/me/photo`. Nothing was uploaded to the presigned URL of this `uploadId`. On `POST /api/v1/posts` it is the `code` of an entry in `errors` of a `400` `VALIDATION_FAILED`.
 
-**What the client does:** Keep the current photo, show "Your photo could not be saved. Try again." and start a new upload: this one is used up.
+**What the client does:** Keep the current photo, show "Your photo could not be saved. Try again." and start a new upload: this one is used up. For a post, upload that file again without telling the user, once each time they choose "Share".
 
 ```json
 {
@@ -139,9 +147,9 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
 **Status:** 400
 **Title:** File too large
 
-**When:** `PUT /api/v1/me/photo`. The uploaded file is over 10 MB (10 × 1024 × 1024 bytes).
+**When:** `PUT /api/v1/me/photo`. The uploaded file is over 10 MB (10 × 1024 × 1024 bytes). On `POST /api/v1/posts` it is the `code` of an entry in `errors` of a `400` `VALIDATION_FAILED`; a later try with the same upload gets it again.
 
-**What the client does:** Keep the current photo and show "The photo must be 10 MB or smaller." This upload is used up.
+**What the client does:** For a post, show the message on each refused photo. For the profile photo: Keep the current photo and show "The photo must be 10 MB or smaller." This upload is used up.
 
 ```json
 {
@@ -161,9 +169,9 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
 **Status:** 404
 **Title:** Upload not found
 
-**When:** `PUT /api/v1/me/photo`. No upload of the caller has this `uploadId`: it is unknown, it is someone else's, or it was cleaned up (from an hour after the request).
+**When:** `PUT /api/v1/me/photo`. No upload of the caller has this `uploadId`: it is unknown, it is someone else's, or it was cleaned up (from an hour after the request). On `POST /api/v1/posts` it is the `code` of an entry in `errors` of a `400` `VALIDATION_FAILED`.
 
-**What the client does:** Keep the current photo, show "Your photo could not be saved. Try again." and start a new upload.
+**What the client does:** Keep the current photo, show "Your photo could not be saved. Try again." and start a new upload. For a post, upload that file again without telling the user, once each time they choose "Share".
 
 ```json
 {
@@ -183,9 +191,9 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
 **Status:** 409
 **Title:** Upload expired
 
-**When:** `PUT /api/v1/me/photo`. The upload was requested 30 minutes ago or more, or was already used. An upload that is already the current photo is not refused: the answer is `200` with the current profile, whatever the `crop`, and a new `crop` is not applied. To crop again, request a new upload.
+**When:** `PUT /api/v1/me/photo`. The upload was requested 30 minutes ago or more, or was already used. An upload that is already the current photo is not refused: the answer is `200` with the current profile, whatever the `crop`, and a new `crop` is not applied. To crop again, request a new upload. On `POST /api/v1/posts` it is the `code` of an entry in `errors` of a `400` `VALIDATION_FAILED`.
 
-**What the client does:** Keep the current photo, show "Your photo could not be saved. Try again." and start a new upload.
+**What the client does:** Keep the current photo, show "Your photo could not be saved. Try again." and start a new upload. For a post, upload that file again without telling the user, once each time they choose "Share".
 
 ```json
 {
@@ -217,6 +225,51 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
   "detail": "The id in the request is your own.",
   "instance": "/api/v1/me/following/0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f80",
   "code": "CANNOT_FOLLOW_YOURSELF",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+## idempotency-key-reused
+
+**Code:** `IDEMPOTENCY_KEY_REUSED`
+**Status:** 422
+**Title:** Idempotency key already used
+
+**When:** `POST /api/v1/posts`. The `Idempotency-Key` already made a post, from other `uploadIds`. No second post is made, and `postId` names the first one.
+
+**What the client does:** Open that post's page.
+
+```json
+{
+  "type": "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#idempotency-key-reused",
+  "title": "Idempotency key already used",
+  "status": 422,
+  "detail": "This key already made a post from other content.",
+  "instance": "/api/v1/posts",
+  "code": "IDEMPOTENCY_KEY_REUSED",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "postId": "01932b70-1a2b-7c3d-8e4f-5a6b7c8d9e0f"
+}
+```
+
+## share-in-progress
+
+**Code:** `SHARE_IN_PROGRESS`
+**Status:** 409
+**Title:** Another share is running
+
+**When:** `POST /api/v1/posts`, with a `Retry-After` header. Another share of this user is still running, with this key or another one.
+
+**What the client does:** Keep showing that the post is being shared, and send the same request again after `Retry-After`, for up to 3 minutes.
+
+```json
+{
+  "type": "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#share-in-progress",
+  "title": "Another share is running",
+  "status": 409,
+  "detail": "Wait for your other post to be shared.",
+  "instance": "/api/v1/posts",
+  "code": "SHARE_IN_PROGRESS",
   "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
 }
 ```
