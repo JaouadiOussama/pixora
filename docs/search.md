@@ -15,7 +15,7 @@ search-service is a **read model**. It doesn't own any business data: it listens
 
 Hashtag counts are not stored. They are computed with an aggregation on `posts`, so there is no counter to keep in sync.
 
-**Comparing hashtags:** `#Paris` and `#paris` are the same hashtag. The `hashtags` field has a normalizer with the `icu_normalizer` character filter (`nfkc_cf`, from the `analysis-icu` plugin), which converts the indexed hashtags and the searched one the same way. A hashtag written twice in a caption counts once for that post. The field also needs an `ignore_above`, because a hashtag has no length limit and an index term does ([ADR-0040](decisions/0040-hashtags.md)).
+**Comparing hashtags:** `#Paris` and `#paris` are the same hashtag. The `hashtags` field has a normalizer with the `icu_normalizer` character filter (`nfkc_cf`, from the `analysis-icu` plugin), which converts the indexed hashtags and the searched one the same way. A hashtag written twice in a caption counts once for that post. The field also has an `ignore_above` of at most 992, so a longer hashtag is left out and can't make the whole post fail to index ([ADR-0040](decisions/0040-hashtags.md#consequences) explains the number).
 
 ## 3. Indexing
 

@@ -48,7 +48,7 @@ Everything else ends the hashtag. This regex is the rule, and the same text work
 
 Two hashtags are the same when their **keys** are equal. The key is the text after the `#`, converted with Unicode's **`toNFKC_Casefold`**. That one operation ignores case, joins `e` + U+0301 into `é`, turns full-width letters into normal ones, and removes invisible characters. It doesn't depend on a language. A hashtag written twice in a caption counts once for that post.
 
-Only search compares hashtags, so only search-service computes keys. `toLowerCase()` is not a replacement: on the 144,512 characters a hashtag can contain in Unicode 16, it gives another key than the standard for 522 of them. Elasticsearch has the real operation: the `icu_normalizer` character filter, whose default is `nfkc_cf`, in the official [`analysis-icu` plugin](https://www.elastic.co/docs/reference/elasticsearch/plugins/analysis-icu-normalization-charfilter). A `keyword` field whose [normalizer](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/normalizer) uses it converts both the indexed hashtags and the searched one.
+Only search compares hashtags, so only search-service computes keys. `toLowerCase()` is not a replacement: it gives another key than the standard for 4,159 of the 144,512 characters a hashtag can contain in Unicode 16, and still for 522 after NFKC. Elasticsearch has the real operation: the `icu_normalizer` character filter, whose default is `nfkc_cf`, in the official [`analysis-icu` plugin](https://www.elastic.co/docs/reference/elasticsearch/plugins/analysis-icu-normalization-charfilter). A `keyword` field whose [normalizer](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/normalizer) uses it converts both the indexed hashtags and the searched one.
 
 ### 3. Who finds them, and when
 
@@ -110,7 +110,8 @@ I ran the regex on both sides, with Node 26.13.1 (Unicode 17) and Temurin 25.0.5
 - **Residual risk:** a letter newer than the service's Unicode version can stand out in the app and be missed by search, until Java is updated.
 - **Some words are cut.** `#col·lecció` gives `#col` and `#rock'n'roll` gives `#rock`, because criterion 6 stops at any other character. A web address ending in `/#top` shows `#top` as a hashtag.
 - **Accents and Turkish letters matter.** `#été` and `#ete` have different pages, and so do `#İstanbul` and `#istanbul`. Suggestions in the search story can bring them closer.
-- **For the search story:** the Elasticsearch image needs the `analysis-icu` plugin, in the same version as Elasticsearch. Hashtags have no length limit, but Lucene refuses a term over 32,766 bytes, so the field needs an `ignore_above`; otherwise one huge hashtag makes the whole post fail to index.
+- **For the search story:** the Elasticsearch image needs the `analysis-icu` plugin, in the same version as Elasticsearch. Counts and suggestions read from the index give keys (`strasse`), not what people typed (`#Straße`), so that story chooses the spelling to show.
+- **Very long hashtags can't be searched.** Lucene refuses a term over 32,766 bytes, and then the whole post isn't indexed. So the field needs [`ignore_above`](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/ignore-above) of **at most 992**: longer hashtags are left out of the index, but still stand out in the app. The usual 8,191 is too high, because Elasticsearch checks the length before it computes the key, and a key can be much longer than the text. The worst character, `ﷺ` (U+FDFA), becomes 33 bytes, and 32,766 / 33 is 992.
 - **Follow-up:** PIXO-271 implements the regex and the first table in the app. PIXO-268 adds no `hashtags` field. No new ticket is needed in post-service now.
 
 ## Alternatives considered
