@@ -24,12 +24,14 @@ POSTGRES_ADMIN_USER=pixora
 POSTGRES_ADMIN_PASSWORD=$(secret)
 KEYCLOAK_DB_PASSWORD=$(secret)
 PIXORA_USER_DB_PASSWORD=$(secret)
+PIXORA_POST_DB_PASSWORD=$(secret)
 REDIS_PASSWORD=$(secret)
 KEYCLOAK_ADMIN_USER=admin
 KEYCLOAK_ADMIN_PASSWORD=$(secret)
 PIXORA_BFF_SECRET=$(secret)
 S3_ADMIN_SECRET_KEY=$(secret)
 S3_USER_SERVICE_SECRET_KEY=$(secret)
+S3_POST_SERVICE_SECRET_KEY=$(secret)
 S3_GATEWAY_SECRET_KEY=$(secret)
 SESSION_IDLE_TIMEOUT=10s
 ENV
@@ -37,7 +39,7 @@ set -a && . "$envfile" && set +a
 
 compose() { docker compose -p "$project" --env-file "$envfile" "$@"; }
 cleanup() {
-  [ $? -eq 0 ] || compose logs --tail 30 seaweedfs s3-init keycloak gateway user-service 2>&1 || true
+  [ $? -eq 0 ] || compose logs --tail 30 seaweedfs s3-init keycloak gateway user-service post-service 2>&1 || true
   rm -f "$jar" "$kc_cookies" "$cookies" "$cookies.headers" "$cookies.page" "$cookies.location" "$cookies".browser.*
   if $keep; then echo "Stack left running (project $project, env file $envfile)"; return; fi
   compose down -v --remove-orphans >/dev/null 2>&1 || true
@@ -261,7 +263,7 @@ presign() { # method, identity, secret, path, then optionally a signed content t
 }
 s3() { # method, identity, path -> HTTP status; a PUT sends 5 bytes
   local secret options=(-X "$1")
-  case $2 in user-service) secret=$S3_USER_SERVICE_SECRET_KEY ;; gateway) secret=$S3_GATEWAY_SECRET_KEY ;; esac
+  case $2 in user-service) secret=$S3_USER_SERVICE_SECRET_KEY ;; post-service) secret=$S3_POST_SERVICE_SECRET_KEY ;; gateway) secret=$S3_GATEWAY_SECRET_KEY ;; esac
   [ "$1" != HEAD ] || options=(-I)
   [ "$1" != PUT ] || options+=(--data-binary hello)
   s3_curl -o /dev/null -w '%{http_code}' "${options[@]}" "$(presign "$1" "$2" "$secret" "$3")"
@@ -289,14 +291,20 @@ check "CORS: media is closed to browsers" test "$(preflight http://localhost:808
 for bucket in uploads media; do
   check "anonymous GET, LIST and PUT on $bucket are refused" test "$(anonymous $bucket)" = "403 403 403"
 done
+check "post-service reads and writes its prefix of both buckets" test \
+  "$(s3 PUT post-service uploads/posts/smoke) $(s3 GET post-service uploads/posts/smoke) $(s3 PUT post-service media/posts/smoke) $(s3 GET post-service media/posts/smoke)" = "200 200 200 200"
+check "post-service deletes in its prefix of both buckets" test \
+  "$(s3 PUT post-service uploads/posts/delete) $(s3 DELETE post-service uploads/posts/delete) $(s3 PUT post-service media/posts/delete) $(s3 DELETE post-service media/posts/delete)" = "200 204 200 204"
 check "user-service reads and writes its prefix of both buckets" test \
   "$(s3 PUT user-service media/profiles/smoke) $(s3 GET user-service media/profiles/smoke) $(s3 HEAD user-service uploads/profiles/smoke)" = "200 200 200"
-check "user-service can't write outside profiles/, or list a bucket" test \
-  "$(s3 PUT user-service media/posts/smoke) $(s3 PUT user-service uploads/posts/smoke) $(s3 GET user-service uploads)" = "403 403 403"
+check "user-service can't read or write outside profiles/, or list a bucket" test \
+  "$(s3 GET user-service media/posts/smoke) $(s3 GET user-service uploads/posts/smoke) $(s3 PUT user-service media/posts/smoke) $(s3 PUT user-service uploads/posts/smoke) $(s3 GET user-service uploads)" = "403 403 403 403 403"
 check "user-service deletes in its prefix of both buckets" test \
   "$(s3 PUT user-service uploads/profiles/delete) $(s3 DELETE user-service uploads/profiles/delete) $(s3 PUT user-service media/profiles/delete) $(s3 DELETE user-service media/profiles/delete)" = "200 204 200 204"
 check "user-service can't delete outside profiles/" test \
   "$(s3 DELETE user-service uploads/posts/smoke) $(s3 DELETE user-service media/posts/smoke)" = "403 403"
+check "post-service can't read, write or delete under profiles/, or list a bucket" test \
+  "$(s3 GET post-service media/profiles/smoke) $(s3 GET post-service uploads/profiles/smoke) $(s3 PUT post-service media/profiles/smoke) $(s3 PUT post-service uploads/profiles/smoke) $(s3 DELETE post-service media/profiles/smoke) $(s3 DELETE post-service uploads/profiles/smoke) $(s3 GET post-service uploads)" = "403 403 403 403 403 403 403"
 check "the gateway reads media" test "$(s3 GET gateway media/profiles/smoke)" = 200
 check "the gateway can't write or delete media, or read uploads" test \
   "$(s3 PUT gateway media/profiles/smoke) $(s3 DELETE gateway media/profiles/smoke) $(s3 GET gateway uploads/profiles/smoke)" = "403 403 403"
@@ -304,14 +312,19 @@ check "creating the buckets again works and keeps the files" test \
   "$(compose run --rm -T s3-init >/dev/null 2>&1 && s3 GET gateway media/profiles/smoke)" = 200
 check "only the S3 HTTP and gRPC ports of the storage answer on the Compose network" test "$(docker run --rm --network "${project}_default" postgres:18.7-alpine \
   sh -c 'for port in 8333 18333 8080 18080 8888 18888 9333 19333; do nc -z -w 2 seaweedfs $port && echo $port; done' | paste -sd' ')" = "8333 18333"
-for service in user-service gateway; do
+for service in user-service post-service gateway; do
   check "$service reaches the storage under the browser's host name" compose exec -T $service bash -c 'exec 3<>/dev/tcp/s3.localhost/8333'
 done
-check "user-service and the gateway get the storage settings, each with its own key" test \
-  "$(compose config --format json | jq -c '[.services["user-service", "gateway"].environment | [.S3_ENDPOINT, .S3_REGION, .S3_ACCESS_KEY, .S3_UPLOADS_BUCKET, .S3_MEDIA_BUCKET]]')" = \
-  '[["http://s3.localhost:8333","us-east-1","user-service","uploads","media"],["http://s3.localhost:8333","us-east-1","gateway",null,"media"]]'
+check "user-service, post-service and the gateway get the storage settings, each with its own key" test \
+  "$(compose config --format json | jq -c '[.services["user-service", "post-service", "gateway"].environment | [.S3_ENDPOINT, .S3_REGION, .S3_ACCESS_KEY, .S3_UPLOADS_BUCKET, .S3_MEDIA_BUCKET]]')" = \
+  '[["http://s3.localhost:8333","us-east-1","user-service","uploads","media"],["http://s3.localhost:8333","us-east-1","post-service","uploads","media"],["http://s3.localhost:8333","us-east-1","gateway",null,"media"]]'
 check "user-service has 1.5 GB of memory and a 512 MB heap (ADR-0032)" test \
   "$(compose config --format json | jq -r '.services["user-service"] | "\(.mem_limit) \(.environment.JAVA_TOOL_OPTIONS)"')" = "1610612736 -Xmx512m"
+check "post-service has 2.5 GB of memory and a 768 MB heap (ADR-0039)" test \
+  "$(compose config --format json | jq -r '.services["post-service"] | "\(.mem_limit) \(.environment.JAVA_TOOL_OPTIONS)"')" = "2684354560 -Xmx768m"
+check "post-service gets user-service's JWT issuer, and the gateway gets POST_SERVICE_URL" test \
+  "$(compose config --format json | jq -c '[.services["user-service", "post-service"].environment.JWT_ISSUER_URI, .services.gateway.environment.POST_SERVICE_URL]')" = \
+  "[\"$issuer\",\"$issuer\",\"http://post-service:8080\"]"
 
 # The login through the gateway, as a browser does it (PIXO-19): the gateway's login entry, Keycloak's
 # form, the callback, then the current user. The helper reuses the Keycloak cookie handling above.
@@ -344,16 +357,24 @@ check "a password grant on admin-cli is refused, even with the right password (A
 
 check "pixora_user can log in to its own database" test \
   "$(PGPASSWORD=$PIXORA_USER_DB_PASSWORD compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U pixora_user -d pixora_user -Atc 'select current_user' 2>&1)" = pixora_user
-check "the keycloak role cannot open the pixora_user database" test \
-  "$(PGPASSWORD=$KEYCLOAK_DB_PASSWORD compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U keycloak -d pixora_user -Atc 'select 1' >/dev/null 2>&1; echo $?)" != 0
-for database in keycloak postgres "$POSTGRES_ADMIN_USER"; do
+check "pixora_post can log in to its own database" test \
+  "$(PGPASSWORD=$PIXORA_POST_DB_PASSWORD compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U pixora_post -d pixora_post -Atc 'select current_user' 2>&1)" = pixora_post
+for database in pixora_user pixora_post; do
+  check "the keycloak role cannot open the $database database" test \
+    "$(PGPASSWORD=$KEYCLOAK_DB_PASSWORD compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U keycloak -d "$database" -Atc 'select 1' >/dev/null 2>&1; echo $?)" != 0
+done
+for database in keycloak postgres pixora_user "$POSTGRES_ADMIN_USER"; do
+  check "the pixora_post role cannot open the $database database" test \
+    "$(PGPASSWORD=$PIXORA_POST_DB_PASSWORD compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U pixora_post -d "$database" -Atc 'select 1' >/dev/null 2>&1; echo $?)" != 0
+done
+for database in keycloak postgres pixora_post "$POSTGRES_ADMIN_USER"; do
   check "the pixora_user role cannot open the $database database" test \
     "$(PGPASSWORD=$PIXORA_USER_DB_PASSWORD compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U pixora_user -d "$database" -Atc 'select 1' >/dev/null 2>&1; echo $?)" != 0
 done
-check "gateway, user-service and web are healthy" test \
-  "$(compose ps --format '{{.Service}} {{.Health}}' gateway user-service web | sort | paste -sd',')" = "gateway healthy,user-service healthy,web healthy"
-check "only the gateway of the three is published, on 8081" test \
-  "$(compose config --format json | jq -c '[[.services.gateway.ports[0] | .published, .host_ip], .services["user-service"].ports, .services.web.ports]')" = '[["8081","127.0.0.1"],null,null]'
+check "gateway, post-service, user-service and web are healthy" test \
+  "$(compose ps --format '{{.Service}} {{.Health}}' gateway post-service user-service web | sort | paste -sd',')" = "gateway healthy,post-service healthy,user-service healthy,web healthy"
+check "only the gateway of the four is published, on 8081" test \
+  "$(compose config --format json | jq -c '[[.services.gateway.ports[0] | .published, .host_ip], .services["user-service"].ports, .services["post-service"].ports, .services.web.ports]')" = '[["8081","127.0.0.1"],null,null,null]'
 check "the app is served through the gateway" grep -q '<app-root' <<<"$(curl -s "$gateway/")"
 check "no session: the current user is 401 (AC6)" test "$(status "$gateway/api/v1/me")" = 401
 check "the login redirect asks Keycloak for the password again (AC8)" test \

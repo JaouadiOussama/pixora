@@ -7,11 +7,14 @@
 set -eu
 
 psql -v ON_ERROR_STOP=1 -v keycloak_password="$KEYCLOAK_DB_PASSWORD" \
-  -v user_password="$PIXORA_USER_DB_PASSWORD" -v admin_db="${POSTGRES_DB:-$POSTGRES_USER}" \
+  -v user_password="$PIXORA_USER_DB_PASSWORD" \
+  -v post_password="$PIXORA_POST_DB_PASSWORD" -v admin_db="${POSTGRES_DB:-$POSTGRES_USER}" \
   --username "$POSTGRES_USER" --dbname postgres <<'SQL'
 CREATE ROLE keycloak LOGIN PASSWORD :'keycloak_password';
 CREATE DATABASE keycloak OWNER keycloak;
 CREATE ROLE pixora_user LOGIN PASSWORD :'user_password';
 CREATE DATABASE pixora_user OWNER pixora_user;
-REVOKE ALL ON DATABASE postgres, :"admin_db", keycloak, pixora_user FROM PUBLIC;
+CREATE ROLE pixora_post LOGIN PASSWORD :'post_password';
+CREATE DATABASE pixora_post OWNER pixora_post;
+REVOKE ALL ON DATABASE postgres, :"admin_db", keycloak, pixora_user, pixora_post FROM PUBLIC;
 SQL
