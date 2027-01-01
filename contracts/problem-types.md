@@ -80,7 +80,7 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
 
 **When:** `PUT /api/v1/me/photo`. The content of the file is not a JPEG, PNG or WebP photo, can't be decoded, has more than 50 megapixels or a side over 65,535 pixels, or has a structure we refuse (for example a lossless JPEG or WebP, or a JPEG with more than 100 scans). The full list is in [`docs/media.md` section 4](../docs/media.md#4-rules). An unusable colour profile does **not** refuse the photo. The file name and the declared content type don't count. On `POST /api/v1/posts` it is the `code` of an entry in `errors` of a `400` `VALIDATION_FAILED`; a later try with the same upload gets it again.
 
-**What the client does:** For a post, show the message on each refused photo. For the profile photo: Keep the current photo and show the message for the file. The client tells the two cases apart from the file's first bytes. This upload is used up.
+**What the client does:** Keep the current photo and show the message for the file. The client tells the two cases apart from the file's first bytes. This upload is used up. For a post, show the message on each refused photo.
 
 - Not a JPEG, PNG or WebP: "Choose a JPEG, PNG or WebP photo."
 - A JPEG, PNG or WebP we can't use: "This photo can't be used. Choose another one, or save it as a JPEG and try again."
@@ -149,7 +149,7 @@ Each entry is a `##` heading that is the last part of its `type` URL (`https://g
 
 **When:** `PUT /api/v1/me/photo`. The uploaded file is over 10 MB (10 × 1024 × 1024 bytes). On `POST /api/v1/posts` it is the `code` of an entry in `errors` of a `400` `VALIDATION_FAILED`; a later try with the same upload gets it again.
 
-**What the client does:** For a post, show the message on each refused photo. For the profile photo: Keep the current photo and show "The photo must be 10 MB or smaller." This upload is used up.
+**What the client does:** Keep the current photo and show "The photo must be 10 MB or smaller." This upload is used up. For a post, show the message on each refused photo.
 
 ```json
 {

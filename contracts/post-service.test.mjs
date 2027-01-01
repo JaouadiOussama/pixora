@@ -354,13 +354,20 @@ test("shouldListEveryAnswerOfCreatingAndReadingAPost", async () => {
 });
 
 test("shouldGiveThePostIdWhenTheKeyAlreadyMadeAPost", async () => {
+  // The schema too: a generated client only has the fields it names.
   const withPostId = (status, code) =>
     at(
-      [String(status), "content", problem, "example"],
+      [String(status), "content", problem],
       object({
-        status: { const: status },
-        code: { const: code },
-        postId: { type: "string" },
+        schema: at(
+          ["properties", "postId"],
+          object({ format: { const: "uuid" } }),
+        ),
+        example: object({
+          status: { const: status },
+          code: { const: code },
+          postId: { type: "string" },
+        }),
       }),
     );
 
@@ -371,6 +378,20 @@ test("shouldGiveThePostIdWhenTheKeyAlreadyMadeAPost", async () => {
           withPostId(422, "IDEMPOTENCY_KEY_REUSED"),
           withPostId(404, "POST_NOT_FOUND"),
         ],
+      }),
+    ),
+  );
+});
+
+test("shouldSayWhatStaysAfterATryWithoutAPost", async () => {
+  await assertContractMatches(
+    onPostCreation(
+      object({
+        description: mentions(
+          "a\\s+try\\s+that\\s+ends\\s+without\\s+a\\s+post\\s+frees\\s+it",
+          "`UPLOAD_EXPIRED`,\\s+nothing\\s+was\\s+processed,\\s+and\\s+the\\s+other\\s+uploads\\s+stay\\s+usable",
+          "those\\s+not\\s+started\\s+yet\\s+stay\\s+usable",
+        ),
       }),
     ),
   );

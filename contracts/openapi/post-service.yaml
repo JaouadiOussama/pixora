@@ -30,8 +30,9 @@ paths:
 
         **One key per post being made.** Make one `Idempotency-Key` when the user starts a new post,
         and send that same key with every try, whatever changed, until the post exists or the user
-        leaves. So a retry never makes a second post. **Only success keeps the key**: any other answer
-        frees it. Keys are kept for 24 hours, also when their post is deleted.
+        leaves. So a retry never makes a second post. **Only success keeps the key**: a try that ends
+        without a post frees it. Once the key has made a post, it stays with that post for 24 hours,
+        also when the post is deleted.
 
         The checks run in this order: the session (`401`), the CSRF token (`403`), the size of the body
         (`413`), the content type (`415`), the body and the key (`400` `BAD_REQUEST`), the fields
@@ -39,9 +40,10 @@ paths:
         uploads (`400`), then the photos (`429`, `503`, `400`).
 
         **Which uploads stay usable.** An upload can be used for 30 minutes after it was requested.
-        After a refusal of a field or of an upload, nothing was processed. A photo that was processed
-        and is good stays usable for the next try. A refused or failed one is used up: upload another
-        file, or the same one again.
+        After a field error, `UPLOAD_NOT_FOUND` or `UPLOAD_EXPIRED`, nothing was processed, and the
+        other uploads stay usable. Otherwise, the photos that are good and those not started yet stay
+        usable for the next try. A refused or failed one is used up: upload another file, or the same
+        one again.
 
         **Retrying.** On `409`, or `503` with `Retry-After`, send the same request again after that
         time, for up to 3 minutes. The request answers within 60 seconds.
