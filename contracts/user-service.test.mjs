@@ -159,3 +159,115 @@ test("shouldCheckTheSizeBetweenTheCsrfTokenAndTheContentType", async () => {
     ),
   );
 });
+
+const onUsersByIds = (operation) =>
+  at(["paths"], object({ "/api/v1/users": object({ get: operation }) }));
+
+test("shouldRequireOneToFiftyUuidsSeparatedByCommas", async () => {
+  await assertContractMatches(
+    onUsersByIds(
+      object({
+        parameters: {
+          type: "array",
+          contains: object({
+            name: { const: "ids" },
+            in: { const: "query" },
+            required: { const: true },
+            style: { const: "form" },
+            explode: { const: false },
+            schema: object({
+              type: { const: "array" },
+              minItems: { const: 1 },
+              maxItems: { const: 50 },
+              items: object({ format: { const: "uuid" } }),
+            }),
+          }),
+        },
+      }),
+    ),
+  );
+});
+
+test("shouldAnswerItemsOfUserSummaryWithoutACursor", async () => {
+  // Spectral resolves each `$ref` before the check, so these are the fields of UserSummary.
+  const userSummary = object({
+    required: requiredExactly("id", "username"),
+    properties: object({ id: {}, username: {}, displayName: {}, photo: {} }),
+  });
+
+  await assertContractMatches(
+    onUsersByIds(
+      object({
+        responses: object({
+          200: at(
+            ["content", "application/json", "schema"],
+            object({
+              required: requiredExactly("items"),
+              properties: {
+                type: "object",
+                required: ["items"],
+                propertyNames: { const: "items" },
+                properties: {
+                  items: object({
+                    maxItems: { const: 50 },
+                    items: userSummary,
+                  }),
+                },
+              },
+            }),
+          ),
+        }),
+      }),
+    ),
+  );
+});
+
+test("shouldSayHowUnknownRepeatedAndOrderedIdsAreAnswered", async () => {
+  const says = (pattern) => ({ type: "string", pattern });
+
+  await assertContractMatches(
+    onUsersByIds(
+      object({
+        description: {
+          allOf: [
+            says("left\\s+out"),
+            says("comes\\s+back\\s+once"),
+            says("order\\s+isn't\\s+promised"),
+          ],
+        },
+        responses: object({
+          200: at(
+            ["content", "application/json", "examples", "nobody", "value"],
+            { const: { items: [] } },
+          ),
+        }),
+      }),
+    ),
+  );
+});
+
+test("shouldAnswerBadRequestWithoutFieldErrorsForBadIds", async () => {
+  const badRequest = object({
+    value: {
+      ...object({ status: { const: 400 }, code: { const: "BAD_REQUEST" } }),
+      not: { required: ["errors"] },
+    },
+  });
+
+  await assertContractMatches(
+    onUsersByIds(
+      object({
+        responses: object({
+          400: at(["content", "application/problem+json", "examples"], {
+            ...object({
+              missing: badRequest,
+              tooMany: badRequest,
+              notAUuid: badRequest,
+            }),
+            additionalProperties: badRequest,
+          }),
+        }),
+      }),
+    ),
+  );
+});
