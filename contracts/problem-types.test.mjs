@@ -111,3 +111,42 @@ test("shouldListCannotFollowYourselfAs409", async () => {
   assert.equal(entry?.code, "CANNOT_FOLLOW_YOURSELF");
   assert.equal(entry.status, 409);
 });
+
+test("shouldListTheSharingProblemsWithTheirStatus", async () => {
+  const entries = await readCatalog();
+  const statuses = Object.fromEntries(
+    entries.map(({ code, status }) => [code, status]),
+  );
+  assert.equal(statuses.IDEMPOTENCY_KEY_REUSED, 422);
+  assert.equal(statuses.SHARE_IN_PROGRESS, 409);
+});
+
+test("shouldListTheFieldCodesOfANewPost", async () => {
+  const entries = await readCatalog();
+  const { fieldCodes } = entries.find(
+    ({ anchor }) => anchor === "validation-failed",
+  );
+  const text = await readFile(catalogFile, "utf8");
+  const row = (code) =>
+    text.split("\n").find((l) => l.startsWith(`| \`${code}\``));
+  for (const code of ["INVALID_TYPE", "TOO_FEW", "TOO_MANY", "DUPLICATE"]) {
+    assert.ok(row(code)?.includes("`POST /api/v1/posts`"), `${code} row`);
+  }
+  for (const code of [
+    "PHOTO_UNSUPPORTED",
+    "UPLOAD_FILE_TOO_LARGE",
+    "UPLOAD_FILE_MISSING",
+    "UPLOAD_NOT_FOUND",
+    "UPLOAD_EXPIRED",
+  ]) {
+    assert.ok(fieldCodes.includes(code), `the table lists ${code}`);
+    const section = text
+      .split(/^## /m)
+      .find((s) => s.includes(`**Code:** \`${code}\``));
+    assert.match(
+      section,
+      /^\*\*When:\*\*.*`POST \/api\/v1\/posts`/m,
+      `${code} says when a new post gets it`,
+    );
+  }
+});
