@@ -316,6 +316,92 @@ paths:
           $ref: "#/components/responses/InternalServerError"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/users:
+    get:
+      operationId: listUsersByIds
+      tags: [Users]
+      summary: Get several users by id
+      description: |
+        Returns the users with these ids to any signed-in user: every account is public in v1. It is
+        there so that the app can join the author to a post: a post carries only `authorId`, and
+        post-service never calls user-service.
+
+        An unknown id is left out, so the list can be shorter than the request, or empty. An id sent
+        twice comes back once, though both count toward the 50. The order isn't promised: match each
+        user to the request by `id`. There is no cursor, since one response holds them all.
+
+        The checks run in this order: the session (`401`), then `ids` (`400`).
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: 1 to 50 user ids, separated by commas.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 50
+            items:
+              type: string
+              format: uuid
+          examples:
+            oneUser:
+              summary: One id.
+              value: [0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f82]
+            oneUnknown:
+              summary: Three ids; no user has the last one.
+              value:
+                - 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f82
+                - 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f81
+                - 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f89
+            nobody:
+              summary: No user has this id.
+              value: [0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f89]
+      responses:
+        "200":
+          description: The users that exist among those asked for.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserList"
+              examples:
+                oneUser:
+                  summary: One user, with a display name and a photo.
+                  value:
+                    items:
+                      - id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f82
+                        username: lina.b
+                        displayName: Lina B.
+                        photo:
+                          url: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3e/400.jpg
+                          smallUrl: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3e/128.jpg
+                oneUnknown:
+                  summary: Two of the three ids exist. The second user set nothing.
+                  value:
+                    items:
+                      - id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f82
+                        username: lina.b
+                        displayName: Lina B.
+                        photo:
+                          url: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3e/400.jpg
+                          smallUrl: /media/profiles/01932b6e-8f0a-7c41-a2d5-6b9e0f1a2c3e/128.jpg
+                      - id: 0192f5e4-7c3a-7d2e-9b1a-3f4c5d6e7f81
+                        username: tom_87
+                nobody:
+                  summary: Nobody has any of the ids.
+                  value:
+                    items: []
+        "400":
+          $ref: "#/components/responses/InvalidUserIds"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/users/{username}:
     get:
       operationId: getUserProfile
@@ -738,6 +824,17 @@ components:
         nextCursor:
           type: string
           description: Send it as `cursor` to get the next page. Absent on the last page.
+    UserList:
+      type: object
+      description: The users asked for by id, in one response and in no promised order.
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: Each user that exists, once. `[]` when none of the ids is known.
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/UserSummary"
     Problem:
       type: object
       description: An RFC 9457 problem with Pixora's extensions (conventions section 4.5).
@@ -1259,6 +1356,45 @@ components:
             instance: /api/v1/me/following/sara.k
             code: BAD_REQUEST
             traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+    InvalidUserIds:
+      description: |
+        `ids` is missing, has more than 50 ids, or has a value that isn't a UUID. There is no
+        `errors`: no field of a body is wrong.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            missing:
+              summary: There is no `ids`.
+              value:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: Send 1 to 50 user ids.
+                instance: /api/v1/users
+                code: BAD_REQUEST
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            tooMany:
+              summary: There are 51 ids.
+              value:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: Send 1 to 50 user ids.
+                instance: /api/v1/users
+                code: BAD_REQUEST
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+            notAUuid:
+              summary: One of the ids is `sara.k`.
+              value:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: Each user id must be a UUID.
+                instance: /api/v1/users
+                code: BAD_REQUEST
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     UserNotFound:
       description: No user has this id.
       content:
