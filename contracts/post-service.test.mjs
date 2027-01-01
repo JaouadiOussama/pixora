@@ -184,33 +184,71 @@ const onlyFields = (required) => ({
 });
 
 test("shouldCarryOnlyTheAuthorIdAndOneToTenPhotosOnAPost", async () => {
+  const uuid = object({ format: { const: "uuid" } });
   const side = object({ type: { const: "integer" }, minimum: { const: 1 } });
+  const photoFields = onlyFields(["url", "smallUrl", "width", "height"]);
+  const photo = object({
+    ...photoFields,
+    properties: {
+      ...photoFields.properties,
+      properties: { width: side, height: side },
+    },
+  });
 
+  // Through the operation, so that a 200 pointing at another schema fails.
   await assertContractMatches(
-    at(
-      ["components", "schemas"],
-      object({
-        Post: object(onlyFields(["id", "authorId", "createdAt", "photos"])),
-        PostPhoto: object(onlyFields(["url", "smallUrl", "width", "height"])),
-      }),
+    onPostRead(
+      at(
+        ["responses", "200"],
+        jsonBody(
+          object({
+            required: requiredExactly("id", "authorId", "createdAt", "photos"),
+            properties: {
+              type: "object",
+              required: ["id", "authorId", "createdAt", "photos"],
+              propertyNames: {
+                enum: ["id", "authorId", "createdAt", "photos"],
+              },
+              properties: {
+                id: uuid,
+                authorId: uuid,
+                createdAt: object({ format: { const: "date-time" } }),
+                photos: object({
+                  minItems: { const: 1 },
+                  maxItems: { const: 10 },
+                  items: photo,
+                }),
+              },
+            },
+          }),
+        ),
+      ),
     ),
   );
+});
+
+// A client can't read the size of either file anywhere else (ADR-0039, section 4).
+test("shouldSayHowBigBothPhotoFilesAre", async () => {
   await assertContractMatches(
-    at(
-      ["components", "schemas"],
-      object({
-        Post: at(
-          ["properties"],
+    onPostRead(
+      at(
+        ["responses", "200", "content", "application/json", "schema"],
+        at(
+          ["properties", "photos", "items", "properties"],
           object({
-            createdAt: object({ format: { const: "date-time" } }),
-            photos: object({
-              minItems: { const: 1 },
-              maxItems: { const: 10 },
+            url: object({
+              description: mentions("1080\\s+pixels\\s+wide", "2400"),
+            }),
+            smallUrl: object({
+              description: mentions(
+                "480\\s+pixels\\s+on\\s+the\\s+shorter",
+                "1440\\s+on\\s+the\\s+longer",
+                "larger\\s+than\\s+the\\s+large",
+              ),
             }),
           }),
         ),
-        PostPhoto: at(["properties"], object({ width: side, height: side })),
-      }),
+      ),
     ),
   );
 });

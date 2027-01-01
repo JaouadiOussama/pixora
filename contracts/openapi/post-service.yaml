@@ -182,11 +182,13 @@ components:
         url:
           type: string
           format: uri-reference
-          description: The large JPEG.
+          description: "The large JPEG: at most 1080 pixels wide and 2400 high."
         smallUrl:
           type: string
           format: uri-reference
-          description: The small JPEG.
+          description: |
+            The small JPEG: at most 480 pixels on the shorter side and 1440 on the longer. For a very
+            wide photo it is larger than the large one. `width` and `height` are not its size.
         width:
           type: integer
           minimum: 1
